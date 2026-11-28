@@ -161,8 +161,8 @@ def test_resolve_player_name_falls_back_to_story_default_when_no_settings_name()
     assert _resolve_player_name("", "Officer", "") == "Officer"
 
 
-def test_resolve_player_name_none_when_nothing_available():
-    assert _resolve_player_name("", "", "") is None
+def test_resolve_player_name_builtin_when_nothing_available():
+    assert _resolve_player_name("", "", "") == "Felix"
 
 
 # ---------------------------------------------------------------------------
@@ -192,18 +192,17 @@ def test_prompt_name_state_empty_input_falls_back_to_story_default():
     assert _prompt_name_state(_name_story("Officer"), display, "") == {"player_name": "Officer"}
 
 
-def test_prompt_name_state_q_returns_none_without_error_screen():
+def test_prompt_name_state_q_returns_none():
     display = MagicMock()
     display.prompt_protagonist_name.return_value = None
     assert _prompt_name_state(_name_story(), display, "Felix") is None
-    display.show_name_required.assert_not_called()
 
 
-def test_prompt_name_state_unresolvable_shows_error_and_returns_none():
+def test_prompt_name_state_nothing_chosen_falls_back_to_builtin_name():
     display = MagicMock()
     display.prompt_protagonist_name.return_value = ""
-    assert _prompt_name_state(_name_story(), display, "") is None
-    display.show_name_required.assert_called_once_with()
+    assert _prompt_name_state(_name_story(), display, "") == {"player_name": "Felix"}
+    display.prompt_protagonist_name.assert_called_once_with("What is your name?", prefill="Felix")
 
 
 # ---------------------------------------------------------------------------
@@ -532,19 +531,18 @@ def test_provider_name_prompt_abort_erases_nothing(make_chapter, saves_dir: Path
     assert sm.load_handoff("p3").state == {"k": 2}
 
 
-def test_provider_unresolvable_name_aborts_and_erases_nothing(make_chapter, saves_dir: Path) -> None:
+def test_provider_name_prompt_backout_erases_nothing(make_chapter, saves_dir: Path) -> None:
     p1, p2, p3 = _three_chain(make_chapter)
     sm = SaveManager(saves_dir)
     sm.write(SaveState(story_id="p2", current_node="start"))
     sm.write_handoff(HandoffRecord(story_id="p3", from_story="p2"))
     display = MagicMock()
     display.prompt_replay_confirm.return_value = True
-    display.prompt_protagonist_name.return_value = ""  # submitted empty; no settings/default name
+    display.prompt_protagonist_name.return_value = None  # player pressed Q at the name prompt
 
     provider = _saga_fresh_run_state(StoryLoader.load(p1), _graph([p1, p2, p3]), sm, display, "", None)
 
     assert provider() is None
-    display.show_name_required.assert_called_once_with()
     assert sm.has_save("p2") is True
     assert sm.has_handoff("p3") is True
 

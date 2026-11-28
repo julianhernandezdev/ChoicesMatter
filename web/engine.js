@@ -128,6 +128,26 @@ export function createRun(entry, saved = null, initialState = {}) {
   };
 }
 
+// The name used when neither the player nor the story names the protagonist. Not a
+// stored setting: an empty saved player_name means "not chosen", so a story's
+// meta.name_default can apply. Mirrors BUILTIN_PLAYER_NAME in src/config.py.
+export const BUILTIN_PLAYER_NAME = "Felix";
+
+// Same rule as _resolve_player_name in main.py:
+// typed name > name saved in Settings > story's name_default > built-in name.
+export function resolvePlayerName(entered, nameDefault, savedName) {
+  return entered || savedName || nameDefault || BUILTIN_PLAYER_NAME;
+}
+
+// A typed value for a text setting (the player name). Empty keeps the current
+// value, a lone "-" clears it. Same rule as Display._edit_row in src/display.py.
+export function commitTextSetting(raw, current) {
+  const text = String(raw).trim();
+  if (text === "") return current;
+  if (text === "-") return "";
+  return text;
+}
+
 export function currentView(run) {
   const node = run.story.nodes[run.nodeId];
   if (node.scene) {

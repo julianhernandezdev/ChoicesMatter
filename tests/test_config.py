@@ -166,9 +166,10 @@ def test_typewriter_pause_ms_default_present(tmp_path: Path) -> None:
 # Player name config
 # ------------------------------------------------------------------
 
-def test_player_name_default_is_felix(tmp_path: Path) -> None:
+def test_player_name_default_is_empty_meaning_not_chosen(tmp_path: Path) -> None:
+    # Empty = the player has not chosen a name, so a story's name_default can apply.
     cfg = load_settings(tmp_path / "nonexistent.json")
-    assert cfg["player_name"] == "Felix"
+    assert cfg["player_name"] == ""
 
 
 def test_player_name_override_in_settings(tmp_path: Path) -> None:

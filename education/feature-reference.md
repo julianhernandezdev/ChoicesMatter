@@ -1166,21 +1166,21 @@ The innkeeper greets the player by name on the first node. The room inset shows 
 }
 ```
 
-`name_prompt` triggers the feature. `name_default` is the fallback when the player submits empty input and no settings name is available. `name_default` requires `name_prompt` to also be set.
+`name_prompt` triggers the feature. `name_default` is the fallback when the player submits empty input and has not chosen a name in Settings. `name_default` requires `name_prompt` to also be set.
 
 ### Launch flow
 
-Fires after content warnings, before the first node. Skipped on save resume — the saved `player_name` is used directly. The input is pre-filled with the settings `player_name` value (default `"Felix"`).
+Fires after content warnings, before the first node. Skipped on save resume — the saved `player_name` is used directly. The input hint shows the name a bare Enter gives.
 
-**Fallback priority:** entered name → `meta.name_default` → settings name → reject (show error).
+**Fallback priority:** entered name → settings name (if one was chosen; the saved default `""` means not chosen) → `meta.name_default` → built-in `"Felix"`. A name always resolves.
 
 ### Using `{player_name}` without `name_prompt`
 
-`player_name` is always seeded from settings before the engine starts, regardless of whether the story declares `name_prompt`. A story using `{player_name}` with no prompt will show the player's globally saved name automatically.
+`player_name` is always seeded from settings before the engine starts, regardless of whether the story declares `name_prompt`. A story using `{player_name}` with no prompt will show the player's globally saved name automatically, or `"Felix"` if none is saved.
 
 ### Engine code path
 
-`main.py` `_launch_story()` reads `settings_name` and builds `initial_state = {"player_name": settings_name}` unconditionally. If `story.name_prompt` is set it also passes `Engine` a `fresh_run_state` provider built on `_prompt_name_state()`, which runs the prompt.
+`main.py` `_launch_story()` reads `settings_name` and builds `initial_state = {"player_name": <saved name, else "Felix">}` unconditionally. If `story.name_prompt` is set it also passes `Engine` a `fresh_run_state` provider built on `_prompt_name_state()`, which runs the prompt.
 
 `Engine` calls the provider at every fresh-run start (`_resolve_start()` with no save or after "New game", and `_reset()` on play-again) through `_begin_fresh()`; without a provider it seeds `_state` from `initial_state`. `player_name` is present from the first node of every run, and the player is asked again on each fresh run.
 

@@ -18,7 +18,7 @@ from src.saga import (
     parse_seed_arg,
 )
 from src.save import SaveManager
-from src.config import load_settings
+from src.config import BUILTIN_PLAYER_NAME, load_settings
 from src.story import Story, StoryLoader, StoryValidationError
 
 # Look next to this file, not wherever the terminal happens to be standing.
@@ -191,21 +191,14 @@ def _run_folder_picker(
         return chosen_entry
 
 
-def _resolve_player_name(entered: str, name_default: str, settings_name: str) -> str | None:
-    """Resolve the protagonist name after an empty name-prompt submission.
+def _resolve_player_name(entered: str, name_default: str, settings_name: str) -> str:
+    """Pick the protagonist name once the player has answered the name prompt.
 
-    Priority: typed name > saved settings player_name > story's name_default.
-    The settings name wins over name_default because settings.json always
-    resolves to a value (default "Felix") — name_default is a fallback only
-    for the case where no saved player_name exists at all.
+    Order: typed name > name saved in Settings > story's name_default > built-in name.
+    An empty saved name means the player never chose one, which is what lets a
+    story's name_default apply. Always returns a non-empty name.
     """
-    if entered:
-        return entered
-    if settings_name:
-        return settings_name
-    if name_default:
-        return name_default
-    return None
+    return entered or settings_name or name_default or BUILTIN_PLAYER_NAME
 
 
 def _prompt_name_state(
@@ -213,17 +206,14 @@ def _prompt_name_state(
 ) -> dict[str, bool | int | str] | None:
     """Run the protagonist name prompt for a fresh run.
 
-    Returns the seed-state dict, or None when the player backed out (Q) or no
-    name could be resolved. In the latter case the player has already been told.
+    Returns the seed-state dict, or None when the player backed out (Q).
     """
-    entered = display.prompt_protagonist_name(story.name_prompt or "", prefill=settings_name)
+    # The bracketed hint is the name a bare Enter gives, so it must use the same rule.
+    blank_name = _resolve_player_name("", story.name_default or "", settings_name)
+    entered = display.prompt_protagonist_name(story.name_prompt or "", prefill=blank_name)
     if entered is None:
         return None
-    name = _resolve_player_name(entered, story.name_default or "", settings_name)
-    if name is None:
-        display.show_name_required()
-        return None
-    return {"player_name": name}
+    return {"player_name": _resolve_player_name(entered, story.name_default or "", settings_name)}
 
 
 def _collect_chapter_infos(paths: Iterable[Path]) -> list[ChapterInfo]:
@@ -321,7 +311,7 @@ def _saga_fresh_run_state(
                 return None
             seed = resolved
         else:
-            seed = {"player_name": settings_name}
+            seed = {"player_name": _resolve_player_name("", "", settings_name)}
         if record is None and seed_override:
             seed.update(seed_override)
 
@@ -361,8 +351,9 @@ def _launch_story(
     if story.warnings:
         if not display.show_content_warnings(story.title, story.warnings):
             return None
-    settings_name = load_settings().get("player_name", "Felix")
-    initial_state: dict[str, bool | int | str] = {"player_name": settings_name}
+    # Kept raw (possibly empty) for the name prompt, so a story's name_default can still win.
+    settings_name = load_settings().get("player_name", "")
+    initial_state: dict[str, bool | int | str] = {"player_name": _resolve_player_name("", "", settings_name)}
     known_chapter_ids: Iterable[str] = ()
     if story.saga_id and graph is not None:
         fresh_run_state = _saga_fresh_run_state(

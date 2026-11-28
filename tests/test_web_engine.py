@@ -338,13 +338,13 @@ def test_create_run_no_initial_state_backwards_compat() -> None:
 
 
 def test_load_typewriter_settings_player_name_default() -> None:
-    """loadTypewriterSettings() returns player_name: 'Felix' when no localStorage is set."""
+    """loadTypewriterSettings() returns player_name: '' (not chosen) when no localStorage is set."""
     script = """
 import { loadTypewriterSettings } from './web/typewriter.js';
 // Simulate empty localStorage (Node has no localStorage — function catches and returns defaults)
-console.log(loadTypewriterSettings().player_name);
+console.log(JSON.stringify(loadTypewriterSettings().player_name));
 """
-    assert _run(script) == "Felix"
+    assert _run(script) == '""'
 
 
 # ---------------------------------------------------------------------------
