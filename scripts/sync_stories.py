@@ -25,7 +25,9 @@ SKIP_DIRS = {"sagas"}
 
 def story_title(path: pathlib.Path) -> str:
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        # utf-8-sig, like StoryLoader.load: a file saved with a BOM (Notepad does this)
+        # is a valid story, so it must sort by its title, not fall back to its filename.
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
         return data.get("meta", {}).get("title") or path.stem
     except Exception:
         return path.stem
