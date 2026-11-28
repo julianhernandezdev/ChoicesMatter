@@ -20,7 +20,7 @@ The story declares `name_prompt` and `name_default` in its `meta`. Before the fi
 | Field | Required | Notes |
 |---|---|---|
 | `name_prompt` | No | Non-empty string. Triggers the name prompt screen. The string is shown as the prompt label. |
-| `name_default` | No | Non-empty string. Used when the player submits empty input and no settings name is available. Requires `name_prompt` to also be set. |
+| `name_default` | No | Non-empty string. Used when the player submits empty input and has not chosen a name in Settings. Requires `name_prompt` to also be set. |
 
 ## Launch flow
 
@@ -31,12 +31,12 @@ The prompt fires **whenever a fresh run starts**: on first launch with no save, 
 | Condition | `player_name` value used |
 |---|---|
 | Player submits a non-empty name | Entered name |
-| Player submits empty + story has `name_default` | `meta.name_default` |
-| Player submits empty + no story default + settings name is non-empty | Settings `player_name` value |
-| Player submits empty + no fallback available | Prompt rejected; error shown; return to picker |
+| Player submits empty + a name is saved in Settings | Settings `player_name` value |
+| Player submits empty + no saved name + story has `name_default` | `meta.name_default` |
+| Player submits empty + no saved name + no story default | Built-in `"Felix"` |
 | Player presses Q | Return to picker; story not launched |
 
-The input is pre-filled with the settings `player_name` value (default `"Felix"`). Because the default is a non-empty string, the rejection path is only reached if the player has actively cleared their saved name in Settings.
+The saved Settings `player_name` defaults to `""`, which means the player has not chosen a name, so a story's `name_default` applies. A saved name always wins, even one that happens to be `"Felix"`. To clear a saved name, type `-` on the Player name row in Settings. The prompt's hint (`Enter name [X]`) shows the name a bare Enter gives. The same rule is in `main.py` (`_resolve_player_name`) and `web/engine.js` (`resolvePlayerName`).
 
 ## `{player_name}` in story text
 
@@ -50,15 +50,15 @@ Works in: node text, insets, overlays. Does **not** work in choice `label` field
 
 ## Using `{player_name}` without `name_prompt`
 
-`player_name` is always seeded from settings before the engine starts, even for stories that don't declare `name_prompt`. A story can use `{player_name}` with no prompt — the player's globally saved name (default `"Felix"`) appears automatically.
+`player_name` is always seeded from settings before the engine starts, even for stories that don't declare `name_prompt`. A story can use `{player_name}` with no prompt — the player's globally saved name appears automatically, or `"Felix"` if none is saved.
 
 ## Engine code path
 
 **Provider wiring in `main.py`**:
 
 ```python
-settings_name = load_settings().get("player_name", "Felix")
-initial_state: dict[str, bool | int | str] = {"player_name": settings_name}
+settings_name = load_settings().get("player_name", "")  # "" = not chosen
+initial_state: dict[str, bool | int | str] = {"player_name": _resolve_player_name("", "", settings_name)}
 fresh_run_state = (
     (lambda: _prompt_name_state(story, display, settings_name))
     if story.name_prompt
@@ -70,7 +70,7 @@ Engine(
 ).run()
 ```
 
-`_prompt_name_state()` runs the prompt and the fallback chain above. It returns `{"player_name": name}`, or `None` if the player pressed Q or no name could be resolved — the run then aborts back to the picker and any existing save is left untouched.
+`_prompt_name_state()` runs the prompt and the fallback chain above. It returns `{"player_name": name}`, or `None` if the player pressed Q — the run then aborts back to the picker and any existing save is left untouched.
 
 **`Engine.__init__` `initial_state` parameter** (`src/engine.py:23`):
 

@@ -83,7 +83,7 @@ Stories have two top-level keys: `meta` and `nodes`.
 | `warnings` | No | Optional; if present, a warning screen is shown before the story launches |
 | `auto_visited_flags` | No | Defaults to `true`; set to `false` to disable automatic `visited_` flag tracking |
 | `name_prompt` | No | Non-empty string. Triggers a protagonist name prompt after content warnings and before the first node. Prompt is skipped on save resume. |
-| `name_default` | No | Non-empty string. Fallback name used when the player submits empty and no saved `player_name` exists. Requires `name_prompt` to also be set. |
+| `name_default` | No | Non-empty string. Fallback name used when the player submits empty and has not chosen a name in Settings (saved `player_name` is `""`). Requires `name_prompt` to also be set. |
 | `saga_id` | No | Safe-ID string (`[A-Za-z0-9_.-]+`), the same on every chapter of a saga. Chapters sharing it form a saga graph — see **Sagas** below |
 | `saga_title` | No | Requires `saga_id`. Required on the saga's single entry chapter (the one nothing chains into) once the saga has two or more chapters, forbidden on every other chapter |
 | `chapter_label` | No | Requires `saga_id`. Short label shown before the title on the saga home screen (e.g. `2A`, rendered `2A — <title>`); falls back to `title` |
@@ -167,7 +167,7 @@ Substitution runs **before** conditional inline resolution. This means a substit
 "text": "{known?Hello, {player_name}!|Hello, stranger!}"
 ```
 
-`{player_name}` is the standard token for the player's protagonist name. It is populated automatically from `settings.json` (default: `"Felix"`) or overridden per-story via `meta.name_prompt`.
+`{player_name}` is the standard token for the player's protagonist name. It is populated automatically from `settings.json` or overridden per-story via `meta.name_prompt`. The saved `player_name` defaults to `""`, meaning "not chosen"; resolution order is typed name > name saved in Settings > story's `name_default` > built-in `"Felix"` (`_resolve_player_name` in `main.py`, `resolvePlayerName` in `web/engine.js`; the built-in name is `BUILTIN_PLAYER_NAME` in `src/config.py` and `web/engine.js`). A name always resolves, so the prompt never rejects an empty submission. In Settings, typing `-` on the Player name row clears a saved name.
 
 **Reserved flag names:** do not use `pause` as a flag name — it collides with the `{pause}` typewriter delay token, which is also a `{key}` pattern. Do not use `player_name` as a flag name set by `choice.sets` — it is reserved for the protagonist name prompt feature and the engine's `initial_state`. The tokens `{corrupt}` and `{/corrupt}` are reserved corruption span delimiters; `corrupt` alone (without the closing brace syntax) is not a reserved flag name and can be used freely as a flag key.
 
@@ -331,8 +331,7 @@ All `rich` calls are isolated in `display.py`. Named methods:
 | `toggle_typewriter()` | Flips `typewriter.enabled` in-memory; prints new state |
 | `show_settings_screen()` | Sectioned settings screen (Typewriter, Display, Corruption, Player) driven by `config.SETTINGS_SECTIONS` — edits a draft copy of config, writes to `settings.json` via `config.save_settings()` on confirm; changes take effect next launch |
 | `prompt_story_select(count, has_back=False, total_pages=1)` | Returns a 1-based int, `None` (quit), `"back"` (only when `has_back`, i.e. inside a folder), `"clear"` / `"toggle_typewriter"` / `"settings"` (only at the top level, when `has_back` is False), or — when `total_pages > 1` — `"prev_page"`, `"next_page"`, `"first_page"` |
-| `prompt_protagonist_name(prompt_text, prefill="")` | Name prompt for `meta.name_prompt`; returns the entered string (empty is valid — the caller applies the fallback chain) or `None` on Q |
-| `show_name_required()` | Tells the player to set a Player Name in Settings; waits for Enter |
+| `prompt_protagonist_name(prompt_text, prefill="")` | Name prompt for `meta.name_prompt`; `prefill` is the name a bare Enter resolves to, shown in brackets; returns the entered string (empty is valid — the caller applies the fallback chain) or `None` on Q |
 | `prompt_continue_or_new()` | Returns True (continue) / False (new) |
 | `prompt_clear_confirm()` | Returns True/False |
 | `prompt_choice(choices)` | Returns 1-based int or None (Q to menu) |

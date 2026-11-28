@@ -14,7 +14,7 @@ from rich.markup import escape
 from rich.rule import Rule
 from rich import box
 
-from .config import load_settings, save_settings, SETTINGS_SECTIONS, _get_draft_value, _set_draft_value, apply_section_defaults, clamp_setting, corruption_timing
+from .config import BUILTIN_PLAYER_NAME, load_settings, save_settings, SETTINGS_SECTIONS, _get_draft_value, _set_draft_value, apply_section_defaults, clamp_setting, corruption_timing
 from .corruption import (
     CorruptedSpan, TextSegments, CHARSETS, corrupt_string,
     effective_mode, effective_intensity, cascade_reveal_order,
@@ -748,6 +748,8 @@ class Display:
             unit = row.get("unit", "")
             suffix = f" {unit}" if unit else ""
             return f"[bold]{val:.1f}{suffix}[/bold]"
+        if t == "text" and val == "":
+            return f"[dim](not set: the story's name, else {BUILTIN_PLAYER_NAME})[/dim]"
         if t in ("cycle", "text", "custom_chars"):
             # Player-typed values (name, custom glitch characters). A name like "a[/]b"
             # used to crash the settings screen every time it was opened.
@@ -793,8 +795,10 @@ class Display:
                 self.console.print(f"  [red]Enter a number between {lo} and {hi}.[/red]")
 
         elif t == "text":
-            v = self.console.input("  Enter value (or Enter to keep): ").strip()
-            if v:
+            v = self.console.input("  Enter value (Enter to keep, - to clear): ").strip()
+            if v == "-":
+                _set_draft_value(draft, key, "")
+            elif v:
                 _set_draft_value(draft, key, v)
 
         elif t == "cycle":
@@ -1016,13 +1020,6 @@ class Display:
             if raw.lower() == "q":
                 return None
             return raw
-
-    def show_name_required(self) -> None:
-        self.console.print(
-            "\n  [yellow]Please set your Player Name in Settings "
-            "(press S at the story picker).[/yellow]"
-        )
-        self.console.input("\n  [dim]Press Enter to return.[/dim] ")
 
     def prompt_continue_or_new(self) -> bool:
         """Return True to continue saved game, False for new game."""

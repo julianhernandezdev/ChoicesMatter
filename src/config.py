@@ -6,8 +6,13 @@ from pathlib import Path
 
 _STYLE_FIELDS = ("color", "dim", "italic", "bold", "underline", "strike", "prefix")
 
+# The name used when neither the player nor the story names the protagonist.
+# It is not a stored setting: an empty saved player_name means "not chosen", so a
+# story's meta.name_default can apply. Mirrored by BUILTIN_PLAYER_NAME in web/engine.js.
+BUILTIN_PLAYER_NAME = "Felix"
+
 _DEFAULTS: dict = {
-    "player_name": "Felix",
+    "player_name": "",
     "picker": {
         "page_size": 5,
     },

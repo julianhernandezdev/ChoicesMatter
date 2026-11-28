@@ -9,7 +9,7 @@ export const TYPEWRITER_DEFAULTS = {
   pauses: { '.': 550, '!': 250, '?': 350, '…': 700, '—': 600 },
   page_size: 5,
   accessible_mode: null,
-  player_name: "Felix",
+  player_name: "",  // empty = not chosen; see BUILTIN_PLAYER_NAME in engine.js
   corruption: {
     enabled: true,
     charset: "blocks",

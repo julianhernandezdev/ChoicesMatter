@@ -38,6 +38,7 @@ def _reader_settings_rows() -> list[dict]:
     app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
     script = "\n".join([
         "import { TYPEWRITER_DEFAULTS } from './web/typewriter.js';",
+        "import { BUILTIN_PLAYER_NAME } from './web/engine.js';",
         # A pretend page: just enough for the function to draw into.
         "var app = { innerHTML: '', querySelectorAll: function() { return []; },",
         "  querySelector: function() { return { addEventListener: function() {}, focus: function() {} }; } };",
@@ -52,6 +53,7 @@ def _reader_settings_rows() -> list[dict]:
         _between(app, "var SETTINGS_ROWS = ", "\n}, []);"),
         _function(app, "escapeHtml"),
         _function(app, "getSettingValue"),
+        _function(app, "textSettingDisplay"),
         _function(app, "renderAccessibleSettings"),
         "renderAccessibleSettings('');",
         "var rows = [];",

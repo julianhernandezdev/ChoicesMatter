@@ -328,13 +328,13 @@ Add `name_prompt` to `meta` to ask the player for a name before the first node:
 ```
 
 - `name_prompt` — text shown on the name input screen (triggers the feature)
-- `name_default` — fallback used when the player submits empty input and has no saved name (optional; requires `name_prompt`)
+- `name_default` — fallback used when the player submits empty input and has not chosen a name in Settings (optional; requires `name_prompt`)
 - The entered name is stored as `player_name` and available as `{player_name}` anywhere via variable substitution
 - Prompt is skipped on save resume — the saved name is used directly
-- Players can set a persistent default name via **Settings → Player name** (default: `Felix`)
+- Players can set a persistent name via **Settings → Player name** (empty by default; type `-` there to clear it). Order: typed name, then the saved name, then the story's `name_default`, then `Felix`
 
 > [!NOTE]
-> Stories that use `{player_name}` without `name_prompt` will use the player's saved name. You don't need a prompt to use the token.
+> Stories that use `{player_name}` without `name_prompt` will use the player's saved name, or `Felix` if none is saved. You don't need a prompt to use the token.
 
 ### Sagas (Multi-Chapter Stories)
 

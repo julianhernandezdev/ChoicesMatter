@@ -1,4 +1,4 @@
-import { createRun, currentView, applySets, commitSettingValue, corruptionCount } from "./engine.js";
+import { createRun, currentView, applySets, commitSettingValue, commitTextSetting, corruptionCount, resolvePlayerName, BUILTIN_PLAYER_NAME } from "./engine.js";
 import { loadSave, writeSave, deleteSave, loadGallery, recordEnding, clearAllProgress } from "./storage.js";
 import { isTypewriterOn, setSessionTw, isTwAnimating, startTypewriter, skipTypewriter, loadTypewriterSettings, saveTypewriterSettings, TYPEWRITER_DEFAULTS } from "./typewriter.js";
 
@@ -364,7 +364,7 @@ function promptPrefix() {
     return 'Edit ' + (srow ? srow.label : 'value') + ': ';
   }
   if (currentScreen === 'name-prompt') {
-    var pn = loadTypewriterSettings().player_name;
+    var pn = _resolvePlayerName('', namePromptEntry.story.meta);
     return 'Name' + (pn ? ' [' + escapeHtml(pn) + ']' : '') + ': ';
   }
   if (currentScreen === 'game')           return 'Your choice (or <span class="key-back">Q</span> to menu): ';
@@ -542,11 +542,12 @@ function renderWarnings(entry, resume) {
 }
 
 function _resolvePlayerName(entered, meta) {
-  if (entered !== '') return entered;
-  var savedName = loadTypewriterSettings().player_name;
-  if (savedName) return savedName;
-  if (meta.name_default) return meta.name_default;
-  return null; // reject — no fallback available
+  return resolvePlayerName(entered, meta.name_default, loadTypewriterSettings().player_name);
+}
+
+// How a text setting (the player name) reads on the settings screens.
+function textSettingDisplay(val) {
+  return val ? String(val) : '(not set: the story\'s name, else ' + BUILTIN_PLAYER_NAME + ')';
 }
 
 function renderNamePrompt() {
@@ -575,6 +576,7 @@ function renderAccessibleNamePrompt() {
   setPageTitle('Protagonist');
   var meta = namePromptEntry.story.meta;
   var savedName = loadTypewriterSettings().player_name;
+  var blankName = _resolvePlayerName('', meta);
   app.innerHTML =
     '<main class="reader-screen">' +
     '<h1 class="r-page-title">Protagonist</h1>' +
@@ -582,7 +584,7 @@ function renderAccessibleNamePrompt() {
     '<div class="r-name-form">' +
     '<label for="r-name-input" class="r-name-label">Your name</label>' +
     '<input id="r-name-input" type="text" class="r-name-input" value="' + escapeHtml(savedName || '') + '"' +
-    (meta.name_default ? ' placeholder="' + escapeHtml(meta.name_default) + '"' : '') +
+    ' placeholder="' + escapeHtml(blankName) + '"' +
     ' autocomplete="off">' +
     '</div>' +
     '<div class="r-nav">' +
@@ -597,17 +599,6 @@ function renderAccessibleNamePrompt() {
   app.querySelector('.r-submit-btn').addEventListener('click', function() {
     var entered = input ? input.value.trim() : '';
     var resolvedName = _resolvePlayerName(entered, meta);
-    if (resolvedName === null) {
-      var errEl = app.querySelector('.r-name-error');
-      if (!errEl) {
-        errEl = document.createElement('p');
-        errEl.className = 'r-name-error';
-        errEl.textContent = 'Please enter a name, or set one in Settings.';
-        if (input) input.parentNode.insertBefore(errEl, input.nextSibling);
-      }
-      if (input) input.focus();
-      return;
-    }
     startStory(namePromptEntry, { resume: false, skipWarnings: true, skipNamePrompt: true, playerName: resolvedName });
   });
   app.querySelector('.r-back-btn').addEventListener('click', renderLibrary);
@@ -786,6 +777,8 @@ function renderSettings() {
       display = val;
     } else if (row.type === 'nav') {
       display = '→';
+    } else if (row.type === 'text') {
+      display = textSettingDisplay(val);
     } else {
       display = val + (row.unit ? ' ' + row.unit : '');
     }
@@ -1332,6 +1325,8 @@ function renderAccessibleSettings(feedback) {
     } else if (row.type === 'nav') {
       // These rows are doors to another screen. They have no value of their own, so show the arrow.
       display = '→';
+    } else if (row.type === 'text') {
+      display = textSettingDisplay(val);
     } else {
       display = val + (row.unit ? ' ' + row.unit : '');
     }
@@ -1437,6 +1432,7 @@ function renderAccessibleSectionSubscreen(section) {
     if (row.type === 'boolean') display = val ? 'On' : 'Off';
     else if (row.type === 'a11y') display = val === null || val === undefined ? 'Auto' : val ? 'On' : 'Off';
     else if (row.type === 'cycle') display = val;
+    else if (row.type === 'text') display = textSettingDisplay(val);
     else if (val === null || val === undefined) display = 'Auto';
     else display = String(val) + (row.unit ? ' ' + row.unit : '');
     return '<div role="listitem" class="r-setting-row" tabindex="0" data-section-row-index="' + i + '"' +
@@ -1519,6 +1515,8 @@ function renderSectionSubscreen(section) {
       display = val === null || val === undefined ? 'auto' : val ? 'on' : 'off';
     } else if (row.type === 'cycle') {
       display = val;
+    } else if (row.type === 'text') {
+      display = textSettingDisplay(val);
     } else if (val === null || val === undefined) {
       display = 'Auto';
     } else {
@@ -1680,7 +1678,7 @@ function startSettingsEdit(rowIndex) {
     var entered = window.prompt(row.label + ':', String(currentVal || ''));
     if (entered !== null) {
       if (row.type === 'text') {
-        if (entered.trim() !== '') setSettingValue(settingsDraft, row.key, entered.trim());
+        setSettingValue(settingsDraft, row.key, commitTextSetting(entered, getSettingValue(settingsDraft, row.key)));
       } else {
         var committed = commitSettingValue(row, entered);
         if (committed.ok) setSettingValue(settingsDraft, row.key, committed.value);
@@ -1716,9 +1714,7 @@ function confirmSettingsEdit() {
   var inlineInput = document.getElementById('settings-edit-input');
   var valueStr = inlineInput ? inlineInput.value : pendingInput.trim();
   if (row.type === 'text') {
-    if (valueStr.trim() !== '') {
-      setSettingValue(settingsDraft, row.key, valueStr.trim());
-    }
+    setSettingValue(settingsDraft, row.key, commitTextSetting(valueStr, getSettingValue(settingsDraft, row.key)));
   } else {
     var committed = commitSettingValue(row, valueStr);
     if (committed.ok) setSettingValue(settingsDraft, row.key, committed.value);
@@ -1766,7 +1762,7 @@ function startSectionRowEdit(rowIndex) {
     var entered = window.prompt(row.label + ':', String(val || ''));
     if (entered !== null) {
       if (row.type === 'text') {
-        if (entered.trim() !== '') setSettingValue(settingsDraft, row.key, entered.trim());
+        setSettingValue(settingsDraft, row.key, commitTextSetting(entered, getSettingValue(settingsDraft, row.key)));
       } else {
         var committed = commitSettingValue(row, entered);
         if (committed.ok) setSettingValue(settingsDraft, row.key, committed.value);
@@ -1801,7 +1797,7 @@ function confirmSectionRowEdit() {
   var inlineInput = document.getElementById('section-edit-input');
   var valueStr = inlineInput ? inlineInput.value : pendingInput.trim();
   if (row.type === 'text') {
-    if (valueStr.trim() !== '') setSettingValue(settingsDraft, row.key, valueStr.trim());
+    setSettingValue(settingsDraft, row.key, commitTextSetting(valueStr, getSettingValue(settingsDraft, row.key)));
   } else {
     var committed = commitSettingValue(row, valueStr);
     if (committed.ok) setSettingValue(settingsDraft, row.key, committed.value);
@@ -1867,7 +1863,7 @@ function startStory(entry, { resume = false, skipWarnings = false, skipResume = 
   }
   const saved = resume ? loadSave(entry.story.meta.id) : null;
   if (!resume) deleteSave(entry.story.meta.id);
-  const resolvedName = playerName !== null ? playerName : loadTypewriterSettings().player_name;
+  const resolvedName = playerName !== null ? playerName : resolvePlayerName('', '', loadTypewriterSettings().player_name);
   currentRun = createRun(entry, saved, { player_name: resolvedName });
   lastSaved = resume ? "Restored saved progress." : "";
   renderGame();
@@ -2110,7 +2106,6 @@ document.addEventListener('keydown', function(e) {
       pendingInput = '';
       updatePrompt();
       var resolvedName = _resolvePlayerName(rawName, namePromptEntry.story.meta);
-      if (resolvedName === null) { renderNamePrompt(); return; } // re-prompt
       startStory(namePromptEntry, { resume: false, skipWarnings: true, skipNamePrompt: true, playerName: resolvedName });
       return;
     }
@@ -2191,7 +2186,6 @@ mobileCapture.addEventListener('keydown', function(e) {
       pendingInput = '';
       mobileCapture.value = '';
       var resolvedName = _resolvePlayerName(rawName, namePromptEntry.story.meta);
-      if (resolvedName === null) { renderNamePrompt(); return; }
       startStory(namePromptEntry, { resume: false, skipWarnings: true, skipNamePrompt: true, playerName: resolvedName });
       return;
     }

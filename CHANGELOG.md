@@ -6,6 +6,14 @@ All notable changes to Choices Matter, most recent first.
 
 ## [Unreleased]
 
+### Protagonist Name — Story Default Now Applies
+- **Changed** The saved `player_name` setting now defaults to `""`, meaning the player has not chosen a name (`src/config.py`, `settings.example.json`, `web/typewriter.js`). Before, it defaulted to `"Felix"`, so a story's `meta.name_default` could never apply
+- **Changed** Name resolution is typed name > saved name > story `name_default` > built-in `"Felix"` (`BUILTIN_PLAYER_NAME`), the same in `main.py` (`_resolve_player_name`) and `web/engine.js` (new `resolvePlayerName`). A name always resolves, so the empty-name rejection is gone: removed `Display.show_name_required()` and the web "Please enter a name" error
+- **Changed** The name prompt's hint shows the name a bare Enter gives (the story's default when no name is saved); reader mode uses it as the input placeholder
+- **Added** Typing `-` on the Settings → Player name row clears a saved name (CLI and web, via new `commitTextSetting` in `web/engine.js`); an empty name shows as `(not set: the story's name, else Felix)`
+- **Note** Settings already saved with `"Felix"` keep it as a real choice; clear it with `-` to let story defaults apply. Replaces PR #29, which treated a stored `"Felix"` as "not chosen"
+- **Added** `tests/test_player_name_unset.py`, including a Python/JS parity check of the resolution order
+
 ### Chapters / Sagas (CLI)
 - **Added** Story endings can chain into other story files. New `meta` fields `saga_id`, `saga_title`, `chapter_label` and ending-node fields `next_story`, `exports`, `chapter_transition`, `saga_end`; only exported flags (plus `player_name`) carry over, under their original names
 - **Added** Chapter-entry seeds (`saves/<chapter_id>.handoff.json`), written when a chaining ending is reached and kept until a parent chains in again, so restarting a chapter in any later session keeps the carried flags; "C → clear all save data" removes them
