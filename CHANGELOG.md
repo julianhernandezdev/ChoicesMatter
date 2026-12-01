@@ -6,6 +6,10 @@ All notable changes to Choices Matter, most recent first.
 
 ## [Unreleased]
 
+### Story Sync — BOM Files
+- **Fixed** `scripts/sync_stories.py` read stories as plain UTF-8, so a story saved with a BOM failed to parse and was sorted in `web/stories.json` by its filename instead of its title. It now reads `utf-8-sig`, like `StoryLoader.load` (#33)
+- **Added** `tests/test_sync_stories.py`
+
 ### Protagonist Name — Story Default Now Applies
 - **Changed** The saved `player_name` setting now defaults to `""`, meaning the player has not chosen a name (`src/config.py`, `settings.example.json`, `web/typewriter.js`). Before, it defaulted to `"Felix"`, so a story's `meta.name_default` could never apply
 - **Changed** Name resolution is typed name > saved name > story `name_default` > built-in `"Felix"` (`BUILTIN_PLAYER_NAME`), the same in `main.py` (`_resolve_player_name`) and `web/engine.js` (new `resolvePlayerName`). A name always resolves, so the empty-name rejection is gone: removed `Display.show_name_required()` and the web "Please enter a name" error
