@@ -85,4 +85,20 @@
   --cm-fx-glow: none;
   --cm-fx-scanlines: none;
   --cm-fx-vignette: none;
+  --cm-inset-glyph-display: inline;
+  --cm-story-cyan: var(--cm-color-fg-dim);
+  --cm-story-bright-cyan: var(--cm-color-fg-dim);
+  --cm-story-green: var(--cm-color-fg-dim);
+  --cm-story-bright-green: var(--cm-color-fg-dim);
+  --cm-story-red: var(--cm-color-fg-dim);
+  --cm-story-bright-red: var(--cm-color-fg-dim);
+  --cm-story-yellow: var(--cm-color-fg-dim);
+  --cm-story-bright-yellow: var(--cm-color-fg-dim);
+  --cm-story-magenta: var(--cm-color-fg-dim);
+  --cm-story-bright-magenta: var(--cm-color-fg-dim);
+  --cm-story-blue: var(--cm-color-fg-dim);
+  --cm-story-bright-blue: var(--cm-color-fg-dim);
+  --cm-story-white: var(--cm-color-fg-dim);
+  --cm-story-bright-white: var(--cm-color-fg-dim);
+  --cm-story-dim: var(--cm-color-fg-dim);
 }

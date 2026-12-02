@@ -387,6 +387,14 @@ function isAccessibleMode() {
 - **"Accessible mode" button** — on the accessible library screen, calls `toggleAccessibleMode()`. Same effect.
 - **Settings screen row 9** — cycles `null → true → false → null`. Writes to localStorage on Save.
 
+### Non-reader theme (terminal or CRT)
+
+When reader mode is off, the terminal-DOM renderers use the theme from `baseTheme()` in `web/app.js`: the session override from the **P key** (library only; cycles CRT amber → green → white → terminal, not saved), else the **Theme** setting (Display section; `auto | terminal | crt-amber | crt-green | crt-white`, stored as `theme` in the web settings, validated by `THEME_SETTINGS` in `web/typewriter.js`). `auto` is CRT amber. Reader mode still wins whenever `isAccessibleMode()` is true, so OS reduced-motion or more-contrast users get reader, not CRT. CRT is web-only; the CLI has no equivalent setting.
+
+Story colours (`choice.color`, `choice_number_color`) resolve through `resolveColor` to one `--cm-story-<name>` token per colour name: terminal shows the hue, CRT quantizes plain hues to normal phosphor and `white` / `bright_*` to hot. A raw hex colour passes through in terminal and is quantized by luminance in CRT (< 0.2 dim, > 0.6 hot, else normal). A choice with no story colour uses `--cm-choice-num`.
+
+Corrupted `{corrupt}` spans render inside `<span class="cm-corrupt">` (CRT draws a redaction bar): statically through `_assembleHtml` in `web/app.js`, and during typewriter playback through `paintCorrupt` in `web/typewriter.js`, which every typewriter write goes through. A span with a `resolve_style` loses the wrapper once it reads clean.
+
 ### Dispatch pattern
 
 One line at the top of each terminal renderer:

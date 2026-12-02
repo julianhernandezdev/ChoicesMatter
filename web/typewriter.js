@@ -9,6 +9,7 @@ export const TYPEWRITER_DEFAULTS = {
   pauses: { '.': 550, '!': 250, '?': 350, '…': 700, '—': 600 },
   page_size: 5,
   accessible_mode: null,
+  theme: "auto",      // auto | terminal | crt-amber | crt-green | crt-white; see THEME_SETTINGS
   player_name: "",  // empty = not chosen; see BUILTIN_PLAYER_NAME in engine.js
   corruption: {
     enabled: true,
@@ -25,6 +26,10 @@ export const TYPEWRITER_DEFAULTS = {
   },
 };
 
+// Values of the Theme setting. "auto" means CRT amber; reader mode is decided separately
+// by accessible_mode and the OS preferences (see isAccessibleMode in app.js).
+export const THEME_SETTINGS = ["auto", "terminal", "crt-amber", "crt-green", "crt-white"];
+
 export function loadTypewriterSettings() {
   try {
     var stored = JSON.parse(localStorage.getItem(SETTINGS_KEY));
@@ -40,6 +45,7 @@ export function loadTypewriterSettings() {
       accessible_mode: (stored.accessible_mode === true || stored.accessible_mode === false)
         ? stored.accessible_mode
         : TYPEWRITER_DEFAULTS.accessible_mode,
+      theme: THEME_SETTINGS.indexOf(stored.theme) !== -1 ? stored.theme : TYPEWRITER_DEFAULTS.theme,
       player_name: typeof stored.player_name === 'string' ? stored.player_name : TYPEWRITER_DEFAULTS.player_name,
       corruption: sanitizeCorruptionSettings(stored.corruption, TYPEWRITER_DEFAULTS.corruption),
     };
@@ -51,6 +57,7 @@ export function loadTypewriterSettings() {
       pauses: Object.assign({}, TYPEWRITER_DEFAULTS.pauses),
       page_size: TYPEWRITER_DEFAULTS.page_size,
       accessible_mode: TYPEWRITER_DEFAULTS.accessible_mode,
+      theme: TYPEWRITER_DEFAULTS.theme,
       player_name: TYPEWRITER_DEFAULTS.player_name,
       corruption: Object.assign({}, TYPEWRITER_DEFAULTS.corruption),
     };
@@ -62,6 +69,7 @@ export function saveTypewriterSettings(settings) {
 }
 
 var sessionTwEnabled = null;
+var twRanges = [];  // corrupted ranges of the running animation's full text, for skipTypewriter
 
 export function isTypewriterOn() {
   return sessionTwEnabled !== null ? sessionTwEnabled : loadTypewriterSettings().enabled;
@@ -143,6 +151,26 @@ function _twCorruptString(span, corruption) {
 
 var twAnimation = null;
 
+// Write `text` into `element`, wrapping each corrupted range in <span class="cm-corrupt"> so the
+// theme can style it (CRT draws a redaction bar). Ranges are { start, len } in `text`, sorted and
+// not overlapping; a range past the end of `text` is clipped. DOM nodes only, never innerHTML.
+export function paintCorrupt(element, text, ranges) {
+  element.textContent = '';
+  var pos = 0;
+  (ranges || []).forEach(function(r) {
+    var start = Math.min(r.start, text.length);
+    var end = Math.min(r.start + r.len, text.length);
+    if (end <= start) return;
+    if (start > pos) element.appendChild(document.createTextNode(text.slice(pos, start)));
+    var span = document.createElement('span');
+    span.className = 'cm-corrupt';
+    span.textContent = text.slice(start, end);
+    element.appendChild(span);
+    pos = end;
+  });
+  if (pos < text.length) element.appendChild(document.createTextNode(text.slice(pos)));
+}
+
 export function isTwAnimating() {
   return twAnimation !== null;
 }
@@ -160,15 +188,19 @@ export function startTypewriter(element, textOrSegments) {
     : Array.isArray(textOrSegments) ? textOrSegments
     : [String(textOrSegments || '')];
 
-  // Build full assembled text for skip-to-end
-  var fullText = inputSegments.map(function(seg) {
-    if (typeof seg === 'string') return seg.replace(/\{pause\}/g, '');
-    if (!corruption.enabled || seg.resolve_style) return seg.text;
-    return _twCorruptString(seg, corruption);
-  }).join('');
+  // Build full assembled text for skip-to-end, and where its corrupted spans sit
+  var fullText = '';
+  var fullRanges = [];
+  inputSegments.forEach(function(seg) {
+    if (typeof seg === 'string') { fullText += seg.replace(/\{pause\}/g, ''); return; }
+    if (!corruption.enabled || seg.resolve_style) { fullText += seg.text; return; }
+    var corrupted = _twCorruptString(seg, corruption);
+    fullRanges.push({ start: fullText.length, len: corrupted.length });
+    fullText += corrupted;
+  });
 
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    element.textContent = fullText;
+    paintCorrupt(element, fullText, fullRanges);
     return;
   }
 
@@ -187,7 +219,7 @@ export function startTypewriter(element, textOrSegments) {
       if (corruption.enabled && corruption.animate) {
         playQueue.push({ type: 'scramble', span: seg, frames: timing.scrambleFrames, delay: timing.scrambleDelay, settled: rendered });
       } else if (rendered.length > 0) {
-        playQueue.push({ type: 'text', text: rendered });
+        playQueue.push({ type: 'text', text: rendered, corrupt: corruption.enabled });
       }
       if (corruption.enabled && seg.resolve_style === 'decay') {
         playQueue.push({ type: 'resolve-decay', span: seg });
@@ -197,7 +229,13 @@ export function startTypewriter(element, textOrSegments) {
     }
   });
 
+  // What is on screen so far, and which ranges of it are corrupted. Every write goes through
+  // show() so the corrupted ranges keep their <span class="cm-corrupt"> wrapper.
+  var shown = '';
+  var ranges = [];
+  function show(text) { shown = text; paintCorrupt(element, shown, ranges); }
   element.textContent = '';
+  twRanges = fullRanges;
   var toReveal = Array.from(
     document.querySelectorAll('.terminal-choice, .terminal-overlay, .terminal-prompt-line')
   );
@@ -231,16 +269,17 @@ export function startTypewriter(element, textOrSegments) {
     }
     if (item.type === 'scramble') {
       if (scrambleFrame === 0) {
-        scrambleBase = element.textContent;
+        scrambleBase = shown;
+        ranges.push({ start: shown.length, len: item.span.text.length });
       }
       var scrambled = _twCorruptString({ text: item.span.text, intensity: 1.0, mode: 'random', seed: 0 }, corruption);
-      element.textContent = scrambleBase + scrambled;
+      show(scrambleBase + scrambled);
       scrambleFrame++;
       if (scrambleFrame < item.frames) {
         twAnimation = { id: setTimeout(step, item.delay != null ? item.delay : delay), text: fullText, element: element, toReveal: toReveal };
       } else {
         scrambleFrame = 0;
-        element.textContent = scrambleBase;
+        show(scrambleBase);
         playQueue[queueIdx] = { type: 'text', text: item.settled };
         twAnimation = { id: setTimeout(step, delay), text: fullText, element: element, toReveal: toReveal };
       }
@@ -249,18 +288,20 @@ export function startTypewriter(element, textOrSegments) {
     if (item.type === 'resolve-decay') {
       var resolveFrames = timing.resolveFrames;
       var resolveDelay = timing.resolveDelay;
-      if (scrambleFrame === 0) scrambleBase = element.textContent.slice(0, -item.span.text.length);
+      if (scrambleFrame === 0) scrambleBase = shown.slice(0, -item.span.text.length);
       var mode = _twEffectiveMode(item.span.mode, corruption);
       var baseIntensity = _twEffectiveIntensity(item.span.intensity, corruption);
       var intensity = baseIntensity * (1 - (scrambleFrame + 1) / resolveFrames);
       var frameText = _twCorruptStringRaw(item.span.text, intensity, mode, item.span.seed, corruption);
-      element.textContent = scrambleBase + frameText;
+      show(scrambleBase + frameText);
       scrambleFrame++;
       if (scrambleFrame < resolveFrames) {
         twAnimation = { id: setTimeout(step, resolveDelay), text: fullText, element: element, toReveal: toReveal };
       } else {
         scrambleFrame = 0;
-        element.textContent = scrambleBase + item.span.text;
+        // Resolved: the span reads clean, so it loses its corrupted styling.
+        if (ranges.length && ranges[ranges.length - 1].start === scrambleBase.length) ranges.pop();
+        show(scrambleBase + item.span.text);
         queueIdx++;
         twAnimation = { id: setTimeout(step, delay), text: fullText, element: element, toReveal: toReveal };
       }
@@ -269,8 +310,8 @@ export function startTypewriter(element, textOrSegments) {
     if (item.type === 'resolve-cascade') {
       var cascadeStagger = timing.cascadeStagger;
       if (cascadeOrder === null) {
-        scrambleBase = element.textContent.slice(0, -item.span.text.length);
-        var settledForm = element.textContent.slice(-item.span.text.length);
+        scrambleBase = shown.slice(0, -item.span.text.length);
+        var settledForm = shown.slice(-item.span.text.length);
         var mode = _twEffectiveMode(item.span.mode, corruption);
         var positions = [];
         for (var i = 0; i < item.span.text.length; i++) {
@@ -293,20 +334,23 @@ export function startTypewriter(element, textOrSegments) {
       if (cascadeOrder.length > 0) {
         var nextIdx = cascadeOrder.shift();
         cascadeChars[nextIdx] = item.span.text[nextIdx];
-        element.textContent = scrambleBase + cascadeChars.join('');
+        show(scrambleBase + cascadeChars.join(''));
         twAnimation = { id: setTimeout(step, cascadeStagger), text: fullText, element: element, toReveal: toReveal };
       } else {
         cascadeOrder = null;
         cascadeChars = null;
-        element.textContent = scrambleBase + item.span.text;
+        // Resolved: the span reads clean, so it loses its corrupted styling.
+        if (ranges.length && ranges[ranges.length - 1].start === scrambleBase.length) ranges.pop();
+        show(scrambleBase + item.span.text);
         queueIdx++;
         twAnimation = { id: setTimeout(step, delay), text: fullText, element: element, toReveal: toReveal };
       }
       return;
     }
     // type === 'text'
+    if (charIdx === 0 && item.corrupt) ranges.push({ start: shown.length, len: item.text.length });
     var ch = item.text[charIdx++];
-    element.textContent += ch;
+    show(shown + ch);
     var extra = pauses[ch] || 0;
     twAnimation = { id: setTimeout(step, delay + extra), text: fullText, element: element, toReveal: toReveal };
   }
@@ -317,7 +361,7 @@ export function startTypewriter(element, textOrSegments) {
 export function skipTypewriter() {
   if (!twAnimation) return;
   clearTimeout(twAnimation.id);
-  twAnimation.element.textContent = twAnimation.text;
+  paintCorrupt(twAnimation.element, twAnimation.text, twRanges);
   var toReveal = twAnimation.toReveal;
   twAnimation = null;
   revealChoices(toReveal);

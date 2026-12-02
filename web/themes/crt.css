@@ -74,6 +74,22 @@
   --cm-fx-glow: 0 0 6px color-mix(in srgb, var(--cm-color-fg) 45%, transparent);
   --cm-fx-scanlines: repeating-linear-gradient(0deg, transparent 0 2px, rgb(0 0 0 / 0.3) 2px 3px);
   --cm-fx-vignette: radial-gradient(ellipse at center, transparent 60%, rgb(0 0 0 / 0.5) 100%);
+  --cm-inset-glyph-display: none;
+  --cm-story-cyan: var(--cm-color-fg);
+  --cm-story-bright-cyan: var(--cm-color-fg-strong);
+  --cm-story-green: var(--cm-color-fg);
+  --cm-story-bright-green: var(--cm-color-fg-strong);
+  --cm-story-red: var(--cm-color-fg);
+  --cm-story-bright-red: var(--cm-color-fg-strong);
+  --cm-story-yellow: var(--cm-color-fg);
+  --cm-story-bright-yellow: var(--cm-color-fg-strong);
+  --cm-story-magenta: var(--cm-color-fg);
+  --cm-story-bright-magenta: var(--cm-color-fg-strong);
+  --cm-story-blue: var(--cm-color-fg);
+  --cm-story-bright-blue: var(--cm-color-fg-strong);
+  --cm-story-white: var(--cm-color-fg-strong);
+  --cm-story-bright-white: var(--cm-color-fg-strong);
+  --cm-story-dim: var(--cm-color-fg-dim);
 }
 
 :root[data-phosphor="amber"] {

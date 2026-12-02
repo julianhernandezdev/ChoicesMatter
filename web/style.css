@@ -195,14 +195,16 @@ body::after {
 .terminal-inset { display: block; margin: 0.3ch 0; }
 
 /* Named styles */
-.style-whisper     { color: var(--cm-color-accent);    font-style: italic; opacity: 0.8; }
-.style-echo        { color: var(--cm-color-echo);    font-style: italic; opacity: 0.8; }
+.style-whisper     { color: var(--cm-color-accent);    font-style: italic; }
+.style-echo        { color: var(--cm-color-echo);    font-style: italic; }
 .style-warning-tag { color: var(--cm-color-caution);  font-weight: bold; }
-.style-memory      { color: var(--cm-color-memory); font-style: italic; opacity: 0.8; }
+.style-memory      { color: var(--cm-color-memory); font-style: italic; }
 .style-system      { color: var(--cm-color-fg-dim); }
 .style-empty       { color: var(--cm-color-fg-dim); font-style: italic; }
 
-/* CRT has no hue to tell styles apart, so its tokens add a text tag; other themes set none. */
+/* No opacity on these: it pulled echo below 4.5:1, and the contrast test cannot see opacity. */
+/* CRT has no hue to tell styles apart, so its tokens add a text tag and hide the glyph. */
+.style-glyph { display: var(--cm-inset-glyph-display); }
 .style-whisper::before     { content: var(--cm-inset-tag-whisper); }
 .style-echo::before        { content: var(--cm-inset-tag-echo); }
 .style-memory::before      { content: var(--cm-inset-tag-memory); }
@@ -549,6 +551,14 @@ body::after {
 .reader-screen .r-setting-label { flex: 1; font-size: 15px; color: var(--cm-color-fg); }
 .reader-screen .r-setting-value { font-size: 14px; font-weight: 600; color: var(--cm-color-accent); background: var(--cm-color-accent-soft); padding: 4px 10px; border-radius: 2px; }
 .reader-screen .r-reset-feedback { color: var(--cm-color-success); }
+.reader-screen .r-page-hint { font-size: 13px; color: var(--cm-color-fg-dim); margin: 10px 0 4px; }
+.reader-screen .r-page-nav { display: flex; gap: 8px; margin: 0 0 4px; }
+.reader-screen .r-page-nav button {
+  background: var(--cm-color-bg); color: var(--cm-color-fg);
+  border: 1px solid var(--cm-color-border-strong); border-radius: 3px;
+  padding: 8px 14px; font-family: inherit; font-size: 14px; cursor: pointer; min-height: 36px;
+}
+.reader-screen .r-page-nav button:hover { border-color: var(--cm-color-accent); color: var(--cm-color-accent); }
 .reader-screen .r-setting-hint { font-size: 11px; color: var(--cm-color-fg-dim); font-style: italic; margin-left: 6px; }
 
 /* --- Speed presets --- */

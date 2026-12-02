@@ -37,7 +37,7 @@ def _function(source: str, name: str) -> str:
 def _reader_settings_rows() -> list[dict]:
     app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
     script = "\n".join([
-        "import { TYPEWRITER_DEFAULTS } from './web/typewriter.js';",
+        "import { TYPEWRITER_DEFAULTS, THEME_SETTINGS } from './web/typewriter.js';",
         "import { BUILTIN_PLAYER_NAME } from './web/engine.js';",
         # A pretend page: just enough for the function to draw into.
         "var app = { innerHTML: '', querySelectorAll: function() { return []; },",
@@ -68,9 +68,9 @@ def _reader_settings_rows() -> list[dict]:
     return json.loads(_run(script))
 
 
-def test_reader_settings_shows_all_five_rows():
+def test_reader_settings_shows_all_six_rows():
     labels = [row["label"] for row in _reader_settings_rows()]
-    assert labels == ["Typewriter", "Stories per page", "Corruption", "Player name Default", "Accessibility"]
+    assert labels == ["Typewriter", "Stories per page", "Theme", "Corruption", "Player name Default", "Accessibility"]
 
 
 def test_reader_settings_never_shows_the_word_undefined():

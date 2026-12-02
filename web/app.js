@@ -1,7 +1,7 @@
 import { createRun, currentView, applySets, commitSettingValue, commitTextSetting, corruptionCount, resolvePlayerName, BUILTIN_PLAYER_NAME } from "./engine.js";
 import { applyTheme } from "./theme.js";
 import { loadSave, writeSave, deleteSave, loadGallery, recordEnding, clearAllProgress } from "./storage.js";
-import { isTypewriterOn, setSessionTw, isTwAnimating, startTypewriter, skipTypewriter, loadTypewriterSettings, saveTypewriterSettings, TYPEWRITER_DEFAULTS } from "./typewriter.js";
+import { isTypewriterOn, setSessionTw, isTwAnimating, startTypewriter, skipTypewriter, loadTypewriterSettings, saveTypewriterSettings, TYPEWRITER_DEFAULTS, THEME_SETTINGS } from "./typewriter.js";
 
 const app = document.getElementById("app");
 const mobileCapture = document.getElementById("mobile-capture");
@@ -11,21 +11,48 @@ const mobileCapture = document.getElementById("mobile-capture");
 var RULE_WIDTH = 74;
 var PANEL_RULE_WIDTH = 70;
 
+// Story colour names (choice.color, node.choice_number_color) -> one --cm-story-* token each.
+// Terminal maps them to hues; CRT quantizes them to phosphor levels (see web/tokens.json).
 var COLOR_MAP = {
-  cyan: 'var(--cyan)', green: 'var(--green)', red: 'var(--red)',
-  yellow: 'var(--yellow)', magenta: 'var(--magenta)', blue: 'var(--blue)',
-  white: 'var(--bright)', dim: 'var(--dim)',
-  bright_red: 'var(--red)', bright_green: 'var(--green)', bright_yellow: 'var(--yellow)',
-  bright_cyan: 'var(--cyan)', bright_magenta: 'var(--magenta)', bright_blue: 'var(--blue)',
-  bright_white: 'var(--bright)',
+  cyan: 'var(--cm-story-cyan)', green: 'var(--cm-story-green)', red: 'var(--cm-story-red)',
+  yellow: 'var(--cm-story-yellow)', magenta: 'var(--cm-story-magenta)', blue: 'var(--cm-story-blue)',
+  white: 'var(--cm-story-white)', dim: 'var(--cm-story-dim)',
+  bright_red: 'var(--cm-story-bright-red)', bright_green: 'var(--cm-story-bright-green)', bright_yellow: 'var(--cm-story-bright-yellow)',
+  bright_cyan: 'var(--cm-story-bright-cyan)', bright_magenta: 'var(--cm-story-bright-magenta)', bright_blue: 'var(--cm-story-bright-blue)',
+  bright_white: 'var(--cm-story-bright-white)',
 };
 
 // --- Theme ---
 
-// Every renderer calls this first: reader renderers with true, terminal renderers with false.
-// The non-reader theme is terminal until the Theme setting lands.
+// Session override from the P key; null = follow the saved Theme setting.
+var sessionTheme = null;
+var P_CYCLE = ['crt-amber', 'crt-green', 'crt-white', 'terminal'];
+
+// The non-reader theme: P-key override, else the Theme setting. "auto" is CRT amber.
+function baseTheme() {
+  var pick = sessionTheme || loadTypewriterSettings().theme;
+  return pick === 'auto' ? 'crt-amber' : pick;
+}
+
+// Every renderer calls this first: reader renderers with true, terminal-DOM renderers with false.
 function useReaderTheme(on) {
-  applyTheme(on ? 'reader' : 'terminal');
+  if (on) { applyTheme('reader'); return; }
+  var pick = baseTheme();
+  if (pick.indexOf('crt-') === 0) applyTheme('crt', pick.slice(4));
+  else applyTheme('terminal');
+}
+
+// P at the library: amber -> green -> white -> terminal -> amber, for this session only.
+function cycleSessionTheme() {
+  var i = P_CYCLE.indexOf(baseTheme());
+  sessionTheme = P_CYCLE[(i + 1) % P_CYCLE.length];
+  if (currentScreen === 'library') renderPicker();
+  else if (currentScreen === 'folder') renderFolder(currentFolder);
+}
+
+function themeLabel() {
+  var pick = baseTheme();
+  return pick.indexOf('crt-') === 0 ? pick.slice(4).toUpperCase() : 'OFF';
 }
 
 // --- Screen state ---
@@ -92,10 +119,28 @@ function renderRule(text, colorClass, width) {
   return '<span class="' + cls + '">' + escapeHtml(makeRule(text, w)) + '</span>';
 }
 
+// Relative luminance (WCAG) of a #rgb or #rrggbb colour, or null if it is not one.
+function _hexLuminance(hex) {
+  var m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex);
+  if (!m) return null;
+  var h = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1];
+  var ch = function(i) {
+    var c = parseInt(h.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * ch(0) + 0.7152 * ch(2) + 0.0722 * ch(4);
+}
+
 function resolveColor(name) {
-  if (!name) return 'var(--cyan)';
-  if (name.charAt(0) === '#') return name;
-  return COLOR_MAP[name] || 'var(--cyan)';
+  if (!name) return 'var(--cm-choice-num)';
+  if (name.charAt(0) === '#') {
+    // CRT has no hues: a raw hex becomes the phosphor level nearest its brightness.
+    if (document.documentElement.dataset.theme !== 'crt') return name;
+    var lum = _hexLuminance(name);
+    if (lum === null) return 'var(--cm-choice-num)';
+    return lum < 0.2 ? 'var(--cm-color-fg-dim)' : lum > 0.6 ? 'var(--cm-color-fg-strong)' : 'var(--cm-color-fg)';
+  }
+  return COLOR_MAP[name] || 'var(--cm-choice-num)';
 }
 
 function renderStyledLine(item, extraClass) {
@@ -115,7 +160,10 @@ function renderStyledLine(item, extraClass) {
     cssClass = 'style-whisper'; prefix = '✦ ';
   }
   var cls = [extraClass || '', cssClass].filter(Boolean).join(' ');
-  return '<span class="' + escapeHtml(cls) + '">' + escapeHtml(prefix + (item.text || '')) + '</span>';
+  // The glyph sits in its own span so CRT can hide it in favour of its [TAG] prefix.
+  var glyph = prefix ? '<span class="style-glyph">' + escapeHtml(prefix) + '</span>' : '';
+  var body = item.html != null ? item.html : escapeHtml(item.text || '');
+  return '<span class="' + escapeHtml(cls) + '">' + glyph + body + '</span>';
 }
 
 function debugTag(style) {
@@ -195,6 +243,18 @@ function _assembleText(segments, cfg) {
   }).join("");
 }
 
+// Like _assembleText, but returns escaped HTML with each still-corrupted span wrapped in
+// <span class="cm-corrupt"> so the theme can style it (CRT draws a redaction bar).
+function _assembleHtml(segments, cfg) {
+  if (!Array.isArray(segments)) return escapeHtml(segments == null ? '' : String(segments));
+  var corruption = (cfg && cfg.corruption) || {};
+  return segments.map(function(seg) {
+    if (typeof seg === "string") return escapeHtml(seg.replace(/\{pause\}/g, ""));
+    if (!corruption.enabled || seg.resolve_style) return escapeHtml(seg.text);
+    return '<span class="cm-corrupt">' + escapeHtml(_corruptString(seg, corruption)) + '</span>';
+  }).join("");
+}
+
 // --- Story metadata helpers ---
 
 function nodeList(story) {
@@ -264,9 +324,10 @@ var SETTINGS_SECTIONS = [
   {
     id: 'display', label: 'Display',
     preserveOnGlobalReset: false, hasSubscreen: false,
-    defaultKeys: ['page_size'],
+    defaultKeys: ['page_size', 'theme'],
     rows: [
       { key: 'page_size', label: 'Stories per page', type: 'number', unit: '', subsection: 'Display' },
+      { key: 'theme',     label: 'Theme',            type: 'cycle', values: THEME_SETTINGS, subsection: null },
     ],
   },
   {
@@ -473,6 +534,7 @@ function renderPicker() {
     '<div class="footer-typewriter">' +
     'T · Typewriter <span class="' + (twOn ? 'tw-state-on' : 'tw-state-off') + '">' + (twOn ? 'ON' : 'OFF') + '</span>' +
     ' &nbsp;&nbsp; A · Accessible mode <span class="' + (isAccessibleMode() ? 'tw-state-on' : 'tw-state-off') + '">' + (isAccessibleMode() ? 'ON' : 'OFF') + '</span>' +
+    ' &nbsp;&nbsp; P · Phosphor <span class="' + (themeLabel() === 'OFF' ? 'tw-state-off' : 'tw-state-on') + '">' + themeLabel() + '</span>' +
     '</div>' +
     '<div class="terminal-prompt-line"></div>' +
     '<button class="mobile-keyboard-btn" data-action="show-keyboard" aria-label="Open keyboard">⌨ Tap to type</button>' +
@@ -630,16 +692,16 @@ function renderGame() {
   var cfg = loadTypewriterSettings();
   var beforeInsets = view.insets.before.map(function(inset) {
     var tag = debugMode ? debugTag(inset.style) : '';
-    var item = Object.assign({}, inset, { text: _assembleText(inset.text, cfg) });
+    var item = Object.assign({}, inset, { html: _assembleHtml(inset.text, cfg) });
     return '<span class="terminal-inset">' + renderStyledLine(item, '') + tag + '</span>';
   }).join('');
   var afterInsets = view.insets.after.map(function(inset) {
     var tag = debugMode ? debugTag(inset.style) : '';
-    var item = Object.assign({}, inset, { text: _assembleText(inset.text, cfg) });
+    var item = Object.assign({}, inset, { html: _assembleHtml(inset.text, cfg) });
     return '<span class="terminal-inset">' + renderStyledLine(item, '') + tag + '</span>';
   }).join('');
 
-  var fallbackColor = node.choice_number_color || 'cyan';
+  var fallbackColor = node.choice_number_color || null;
   var choiceHtml = view.choices.map(function(choice, i) {
     var label = choice.obfuscated ? '[REDACTED ██████]' : choice.label;
     var colorVar = resolveColor(choice.color || fallbackColor);
@@ -651,12 +713,12 @@ function renderGame() {
 
   var beforeOverlays = view.overlays.before.map(function(o) {
     var tag = debugMode ? debugTag(o.style) : '';
-    var ov = Object.assign({}, o, { text: _assembleText(o.text, cfg) });
+    var ov = Object.assign({}, o, { html: _assembleHtml(o.text, cfg) });
     return '<span class="terminal-overlay">' + renderStyledLine(ov, '') + tag + '</span>';
   }).join('');
   var afterOverlays = view.overlays.after.map(function(o) {
     var tag = debugMode ? debugTag(o.style) : '';
-    var ov = Object.assign({}, o, { text: _assembleText(o.text, cfg) });
+    var ov = Object.assign({}, o, { html: _assembleHtml(o.text, cfg) });
     return '<span class="terminal-overlay">' + renderStyledLine(ov, '') + tag + '</span>';
   }).join('');
 
@@ -692,7 +754,7 @@ function renderGame() {
     '<span class="terminal-panel-title">' + escapeHtml(makeRule(storyTitle(currentRun.entry), PANEL_RULE_WIDTH)) + '</span>' +
     beforeInsets +
     (view.insets.before.length ? sep : '') +
-    '<div class="terminal-prose" id="prose-text">' + escapeHtml(_assembleText(node.text, cfg)) + '</div>' +
+    '<div class="terminal-prose" id="prose-text">' + _assembleHtml(node.text, cfg) + '</div>' +
     (view.insets.after.length ? sep : '') +
     afterInsets +
     '</div>' +
@@ -721,7 +783,7 @@ function renderEnding(view) {
   var type = view.node.ending_type || 'neutral';
   var overlays = [].concat(view.overlays.before, view.overlays.after)
     .map(function(o) {
-      var ov = Object.assign({}, o, { text: _assembleText(o.text, cfg) });
+      var ov = Object.assign({}, o, { html: _assembleHtml(o.text, cfg) });
       return '<span class="terminal-overlay">' + renderStyledLine(ov, '') + '</span>';
     })
     .join('');
@@ -731,7 +793,7 @@ function renderEnding(view) {
     overlays +
     '<div class="terminal-panel ' + escapeHtml(type) + '">' +
     '<span class="terminal-ending-label ' + escapeHtml(type) + '">' + escapeHtml(makeRule(type.toUpperCase() + ' ENDING', PANEL_RULE_WIDTH)) + '</span>' +
-    '<div class="terminal-prose ending-prose" id="prose-text">' + escapeHtml(_assembleText(view.node.text, cfg)) + '</div>' +
+    '<div class="terminal-prose ending-prose" id="prose-text">' + _assembleHtml(view.node.text, cfg) + '</div>' +
     '</div>' +
     '<div class="terminal-prompt-line"></div>' +
     '<button class="mobile-keyboard-btn" data-action="show-keyboard" aria-label="Open keyboard">⌨ Tap to type</button>' +
@@ -759,6 +821,7 @@ function renderSettings() {
       pauses: Object.assign({}, s.pauses),
       page_size: s.page_size,
       accessible_mode: s.accessible_mode,
+      theme: s.theme,
       player_name: s.player_name,
       corruption: Object.assign({}, s.corruption),
     };
@@ -1056,7 +1119,7 @@ function renderAccessibleResume(entry, skipWarnings) {
     ? 'A previous run is saved at <strong>' + escapeHtml(save.current_node) + '</strong>.'
     : 'Save data could not be read.';
   var saveAge = save && save.timestamp
-    ? '<p class="r-prose" style="color:var(--r-ink-muted);font-size:14px;margin-top:8px">' +
+    ? '<p class="r-prose" style="color:var(--cm-color-fg-dim);font-size:14px;margin-top:8px">' +
       (save.history ? save.history.length : 0) + ' nodes visited</p>'
     : '';
 
@@ -1309,6 +1372,7 @@ function renderAccessibleSettings(feedback) {
       enabled: s.enabled, delay_ms: s.delay_ms,
       pauses: Object.assign({}, s.pauses),
       page_size: s.page_size, accessible_mode: s.accessible_mode,
+      theme: s.theme,
       player_name: s.player_name,
       corruption: Object.assign({}, s.corruption),
     };
@@ -1938,6 +2002,7 @@ function handleSubmit(input) {
     if (input === 'q') { window.location.href = 'https://github.com/julianhernandezdev/ChoicesMatter'; return; }
     if (input === 't') { toggleTypewriter(); return; }
     if (input === 'a') { toggleAccessibleMode(); return; }
+    if (input === 'p') { cycleSessionTheme(); return; }
     if (input === 'c') {
       if (confirm('Clear all browser saves and ending progress?')) { clearAllProgress(); renderLibrary(); }
       return;
