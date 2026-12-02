@@ -35,6 +35,7 @@ python main.py --debug --seed trust=3,key_taken=true   # author testing: list ev
                        tokens.json        design tokens, source of truth for theme colours, type, spacing, components
                        themes/            GENERATED from tokens.json: terminal.css, reader.css, crt.css, tokens.html
                        theme.js           applyTheme(theme, phosphor): makes one theme sheet live (media toggle, not disabled)
+                       rule.js            makeRule / ruleHtml: rule lines as dash|label|dash spans that shrink to the column (pure; tests/test_web_rules.py)
                        fonts/             self-hosted WOFF2 (Plex Mono, Newsreader; OFL) + fonts.css; the CSP allows fonts from 'self' only
 /godot/themes        GENERATED Godot Theme stubs (cm_*.tres) from web/tokens.json; EXPERIMENTAL until the v1.0 signal API
 /stories             Story JSON files — auto-discovered at startup; organized into subfolders:

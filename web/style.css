@@ -106,9 +106,27 @@ body::after {
 }
 
 /* === RULES === */
-.terminal-rule {
-  display: block;
+/* Rule lines are U+2500 glyphs built by web/rule.js (ruleHtml). Each rule is a flex row that
+   clips horizontally: when the column is narrower than the rule (phones, where the root font
+   floors at 0.55rem), the two dash spans shrink in proportion to their length, so the line ends
+   inside #app and the label stays centred. When it fits, the spans sit back to back and the rule
+   renders exactly as the plain string did. overflow-x: clip (not hidden) keeps the CRT glow
+   visible above and below the glyphs. */
+.terminal-rule,
+.terminal-panel-title,
+.terminal-separator,
+.terminal-ending-label {
+  display: flex;
   white-space: pre;
+  overflow-x: clip;
+}
+.terminal-ending-label { justify-content: center; }
+.rule-dash   { flex: 0 1 auto; min-width: 0; overflow-x: clip; }
+.rule-dash-l { direction: rtl; }
+/* The label never shrinks; only a label wider than the whole column is cut, with an ellipsis. */
+.rule-label  { flex: 0 0 auto; max-width: 100%; overflow-x: clip; text-overflow: ellipsis; }
+
+.terminal-rule {
   color: var(--cm-color-fg-dim);
   margin: var(--cm-space-2) 0;
 }
@@ -129,16 +147,12 @@ body::after {
 .terminal-panel.warning-panel { border-color: var(--cm-color-caution); }
 
 .terminal-panel-title {
-  display: block;
-  white-space: pre;
   color: var(--cm-color-border);
   margin-bottom: var(--cm-space-3);
 }
 
 /* === SEPARATOR === */
 .terminal-separator {
-  display: block;
-  white-space: pre;
   color: var(--cm-color-fg-dim);
   margin: var(--cm-space-2) 0;
 }
@@ -149,9 +163,6 @@ body::after {
 
 /* === ENDING LABEL === */
 .terminal-ending-label {
-  display: block;
-  white-space: pre;
-  text-align: center;
   margin-bottom: var(--cm-space-3);
 }
 .terminal-ending-label.good    { color: var(--cm-ending-good-fg); }
