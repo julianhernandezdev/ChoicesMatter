@@ -269,15 +269,86 @@ export function buildSagaGraph(infos) {
   return new SagaGraph(byId, sagas, depths, children);
 }
 
-// anchors: path -> the saga rendered there; hidden: chapter paths folded into a saga row.
-export function sagaLayout(graph) {
+// Files the graph rejected because their meta.id was already taken: path -> {loser, winner}.
+// infos is every saga-tagged ChapterInfo, duplicates included (the graph keeps the first per id).
+function duplicateChapters(graph, infos) {
+  const duplicates = new Map();
+  for (const info of infos) {
+    const winner = graph.chapter(info.storyId);
+    if (winner && winner.path !== info.path) duplicates.set(info.path, { loser: info, winner });
+  }
+  return duplicates;
+}
+
+// anchors: path -> the saga rendered there; hidden: chapter paths folded into a saga row;
+// duplicates: rejected duplicate-id files. A duplicate whose saga is in the graph is hidden
+// (the saga's own error row reports it); otherwise it stays visible so it can show as an error row.
+export function sagaLayout(graph, infos = []) {
   const anchors = new Map();
   const hidden = new Set();
+  const duplicates = duplicateChapters(graph, infos);
+  for (const [path, { loser }] of duplicates) {
+    if (graph.sagas.has(loser.sagaId)) hidden.add(path);
+  }
   for (const saga of graph.sagas.values()) {
     const paths = graph.chaptersOf(saga).map((info) => info.path);
     const anchor = saga.entry ? graph.chapter(saga.entry).path : paths[0];
     anchors.set(anchor, saga);
     for (const p of paths) if (p !== anchor) hidden.add(p);
   }
-  return { anchors, hidden };
+  return { anchors, hidden, duplicates };
+}
+
+// Directly-in-stories files first, then folders by name; each group sorted by path (code units).
+export function cliOrder(entries) {
+  const key = (e) => [e.category ? 1 : 0, e.category || "", e.path];
+  return [...entries].sort((a, b) => {
+    const ka = key(a), kb = key(b);
+    for (let i = 0; i < ka.length; i++) {
+      if (ka[i] !== kb[i]) return ka[i] < kb[i] ? -1 : 1;
+    }
+    return 0;
+  });
+}
+
+// "key=value,key=value": true/false -> boolean, integers -> number, anything else -> string.
+// Error messages match src/saga.py::parse_seed_arg.
+export function parseSeedArg(text) {
+  const result = {};
+  for (const raw of text.split(",")) {
+    const pair = raw.trim();
+    if (!pair) throw new Error("empty pair in seed list");
+    if (!pair.includes("=")) throw new Error(`'${pair}' is not key=value`);
+    const at = pair.indexOf("=");
+    const key = pair.slice(0, at).trim();
+    const value = pair.slice(at + 1).trim();
+    if (!key) throw new Error(`'${pair}' has an empty key`);
+    const lowered = value.toLowerCase();
+    if (lowered === "true") result[key] = true;
+    else if (lowered === "false") result[key] = false;
+    else if (/^-?\d+$/.test(value)) result[key] = parseInt(value, 10);
+    else result[key] = value;
+  }
+  return result;
+}
+
+// Browser equivalents of the CLI's --debug / --seed, read from the page's query string.
+export function parseAuthorParams(search) {
+  const params = new URLSearchParams(search || "");
+  const debugValue = params.get("debug");
+  const debug = debugValue !== null && debugValue !== "0" && debugValue.toLowerCase() !== "false";
+  let seed = null;
+  let error = null;
+  if (params.has("seed")) {
+    if (!debug) {
+      error = "seed requires debug";
+    } else {
+      try {
+        seed = parseSeedArg(params.get("seed"));
+      } catch (e) {
+        error = "seed: " + e.message;
+      }
+    }
+  }
+  return { debug, seed, error };
 }

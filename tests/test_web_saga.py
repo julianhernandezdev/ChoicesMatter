@@ -287,3 +287,81 @@ console.log(JSON.stringify({
     assert out["seeds"] == ["b"]
     assert out["found"] == {"a": ["e1"], "b": []}
     assert out["activity"] == ["a", "b"]
+
+
+# ---------------------------------------------------------------------------
+# saga.js — author tools, CLI ordering, duplicate chapters (slice 2)
+# ---------------------------------------------------------------------------
+
+_HELPERS = "import { parseSeedArg, parseAuthorParams, cliOrder } from './web/saga.js';\n"
+
+_LAYOUT = _SYNTH.replace("import { buildSagaGraph }", "import { buildSagaGraph, sagaLayout }") + """
+const mkAt = (id, path, sagaId, targets = [], extra = {}) => ({ ...mk(id, sagaId, targets, extra), path });
+const layoutOf = (infos) => {
+  const graph = buildSagaGraph(infos);
+  const { anchors, hidden, duplicates } = sagaLayout(graph, infos);
+  return {
+    sagas: [...graph.sagas.keys()],
+    problems: [...graph.sagas.values()].flatMap((s) => s.problems),
+    hidden: [...hidden].sort(),
+    duplicates: [...duplicates].map(([path, d]) => ({ path, loser: d.loser.path, winner: d.winner.path })),
+  };
+};
+"""
+
+
+def test_parse_seed_arg_types() -> None:
+    out = _json(_HELPERS + "console.log(JSON.stringify(parseSeedArg('trust=3,key=true,Open=FALSE,name=Ana,n=-2')));")
+    assert out == {"trust": 3, "key": True, "Open": False, "name": "Ana", "n": -2}
+
+
+def test_parse_seed_arg_errors() -> None:
+    def msg(text: str) -> str:
+        return _run(_HELPERS + f"try {{ parseSeedArg({json.dumps(text)}); console.log('no error'); }} catch (e) {{ console.log(e.message); }}")
+
+    assert msg("a") == "'a' is not key=value"
+    assert msg("=1") == "'=1' has an empty key"
+    assert msg("a=1,,b=2") == "empty pair in seed list"
+
+
+def test_parse_author_params() -> None:
+    def params(search: str) -> dict:
+        return _json(_HELPERS + f"console.log(JSON.stringify(parseAuthorParams({json.dumps(search)})));")
+
+    assert params("?debug&seed=a=1") == {"debug": True, "seed": {"a": 1}, "error": None}
+    assert params("?seed=a=1") == {"debug": False, "seed": None, "error": "seed requires debug"}
+    assert params("?debug=0")["debug"] is False
+    assert params("")["error"] is None
+    bad = params("?debug&seed=a")
+    assert bad["seed"] is None and bad["error"].startswith("seed: 'a' is not key=value")
+
+
+def test_cli_order() -> None:
+    out = _json(_HELPERS + """
+const entries = [
+  { path: 'stories/z.json' }, { path: 'stories/a.json' },
+  { path: 'stories/sagas/b.json', category: 'sagas' }, { path: 'stories/horror/c.json', category: 'horror' },
+];
+console.log(JSON.stringify(cliOrder(entries).map((e) => e.path)));
+""")
+    assert out == ["stories/a.json", "stories/z.json", "stories/horror/c.json", "stories/sagas/b.json"]
+
+
+def test_layout_duplicates_hidden_when_saga_listed() -> None:
+    out = _json(_LAYOUT + """
+console.log(JSON.stringify(layoutOf([
+  mkAt('a', 'a.json', 's', ['b'], { sagaTitle: 'S' }), mkAt('b', 'b.json', 's'), mkAt('a', 'a2.json', 's'),
+])));
+""")
+    assert "duplicate story id 'a'" in out["problems"]
+    assert out["duplicates"] == [{"path": "a2.json", "loser": "a2.json", "winner": "a.json"}]
+    assert "a2.json" in out["hidden"]
+
+
+def test_layout_duplicate_of_unlisted_saga_stays_visible() -> None:
+    out = _json(_LAYOUT + """
+console.log(JSON.stringify(layoutOf([mkAt('x', 'x.json', 's'), mkAt('x', 'x2.json', 't')])));
+""")
+    assert out["sagas"] == ["s"]
+    assert out["duplicates"] == [{"path": "x2.json", "loser": "x2.json", "winner": "x.json"}]
+    assert "x2.json" not in out["hidden"]
