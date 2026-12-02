@@ -257,3 +257,25 @@ def test_no_items_renders_nothing() -> None:
     out = _json(_VIEW + """console.log(JSON.stringify(
   [featuredHtml(model({ items: [] })), readerFeaturedHtml(model({ items: [] }))]));""")
     assert out == ["", ""]
+
+
+APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+CSS = (ROOT / "web" / "style.css").read_text(encoding="utf-8")
+
+
+def test_app_wires_the_showcase() -> None:
+    assert 'from "./showcase.js"' in APP and 'from "./showcaseView.js"' in APP
+    assert 'fetch("web/showcase.json")' in APP
+    for action in ("home-resume", "home-pick", "home-tag", "home-play", "home-chapter"):
+        assert f"action === '{action}'" in APP
+    assert "parseLibraryInput(" in APP and "homeSelected = 0" in APP
+
+
+def test_page_keys_do_not_swallow_a_zero_inside_a_number() -> None:
+    # With picks numbered first, the list reaches 10 sooner; "0" is "first page" only on an empty prompt.
+    assert "if (key === '0' && !pendingInput)" in APP
+
+
+def test_showcase_styles_stack_on_narrow_screens() -> None:
+    assert ".showcase-split" in CSS and "max-width: 600px" in CSS
+    assert "grid-template-columns: 1fr 1.25fr" in CSS

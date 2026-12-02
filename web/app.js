@@ -1,6 +1,8 @@
 import { createRun, currentView, applySets, commitSettingValue, commitTextSetting, corruptionCount, resolvePlayerName, BUILTIN_PLAYER_NAME, endingKind, buildSeed, CLOSING_LINES } from "./engine.js";
 import { loadSave, writeSave, deleteSave, loadGallery, recordEnding, clearAllProgress, buildProgress, loadHandoff, writeHandoff, deleteHandoff } from "./storage.js";
 import { chapterInfoFromStory, chapterLabelText, buildSagaGraph, sagaLayout, cliOrder, parseAuthorParams } from "./saga.js";
+import { resolveShowcase, mapRows, sagaButton, latestSave, isFirstVisit, endingSlots, splitLibrary, parseLibraryInput } from "./showcase.js";
+import { resumeHtml, featuredHtml } from "./showcaseView.js";
 import { applyTheme } from "./theme.js";
 import { ruleHtml } from "./rule.js";
 import { isTypewriterOn, setSessionTw, isTwAnimating, startTypewriter, skipTypewriter, loadTypewriterSettings, saveTypewriterSettings, TYPEWRITER_DEFAULTS, THEME_SETTINGS } from "./typewriter.js";
@@ -89,6 +91,9 @@ var sagaHome = { sagaId: null, listed: [], defaultIndex: 1 };
 // --- App state ---
 
 let library = [];
+let showcase = { items: [], errors: [] };
+var homeSelected = 0; // featured pick shown in the showcase pane
+var homeOpen = true;  // its release tag accordion
 let sagaGraph = null;
 // Browser equivalents of the CLI's --debug / --seed, read once from the query string.
 const authorTools = parseAuthorParams(location.search);
@@ -812,9 +817,106 @@ function renderPickerEntry(entry, num) {
     '</div>';
 }
 
+// --- Home showcase ---
+
+// The numbered list on the library screen: top-level entries that are not featured, then folders.
+function libraryMenu() {
+  var featured = new Set(showcase.items.map(function(item) { return item.path; }));
+  var split = splitLibrary(visibleLibrary(), featured);
+  var entries = split.root.map(menuEntryFor).concat(
+    Object.keys(split.folders).sort().map(function(name) { return { type: 'folder', name: name }; }));
+  return { entries: entries, folders: split.folders };
+}
+
+function libraryProgress() {
+  return buildProgress(library.map(function(e) { return { storyId: e.story.meta.id }; }));
+}
+
+// The most recently saved story or chapter that can still be launched, or null.
+function latestResume(progress) {
+  var candidates = [];
+  library.forEach(function(entry) {
+    var id = entry.story.meta.id;
+    if (!progress.saves.has(id) || sagaLayoutInfo.duplicates.has(entry.path)) return;
+    var saga = entry.story.meta.saga_id ? sagaGraph.sagaOf(id) : null;
+    if (saga && saga.problems.length) return;
+    var label = saga ? saga.title + ' — ' + chapterLabelText(sagaGraph.chapter(id)) : storyTitle(entry);
+    candidates.push({ id: id, timestamp: loadSave(id).timestamp, entry: entry, label: label });
+  });
+  var best = latestSave(candidates);
+  return candidates.find(function(c) { return c.id === best; }) || null;
+}
+
+function sagaShowcaseItem(item, progress) {
+  var saga = sagaGraph.sagas.get(item.id);
+  var count = saga.chapters.length;
+  return Object.assign({}, item, {
+    hasSave: saga.chapters.some(function(id) { return progress.saves.has(id); }),
+    hasWarnings: sagaGraph.chaptersOf(saga).some(function(info) {
+      return !!findEntry(info.path)?.story.meta.warnings?.length;
+    }),
+    summary: count + (count === 1 ? ' chapter' : ' chapters'),
+    pane: { type: 'saga', rows: mapRows(sagaGraph, saga, progress, authorTools.debug), button: sagaButton(sagaGraph, saga, progress) },
+  });
+}
+
+function storyShowcaseItem(item, progress) {
+  var story = findEntry(item.path).story;
+  var endingIds = Object.entries(story.nodes || {})
+    .filter(function(pair) { return pair[1].is_ending || !pair[1].choices?.length; })
+    .map(function(pair) { return pair[0]; });
+  var hasSave = progress.saves.has(item.id);
+  var author = story.meta.author ? 'by ' + truncateAuthor(story.meta.author) + ' \xB7 ' : '';
+  return Object.assign({}, item, {
+    hasSave: hasSave,
+    hasWarnings: !!story.meta.warnings?.length,
+    summary: author + estimateTime(story),
+    pane: { type: 'story', slots: endingSlots(endingIds, progress.found[item.id]), button: { text: hasSave ? 'Continue' : 'Play' } },
+  });
+}
+
+function homeModel() {
+  var progress = libraryProgress();
+  var resume = latestResume(progress);
+  return {
+    resume: resume ? { label: resume.label } : null,
+    firstVisit: isFirstVisit(progress),
+    selected: homeSelected,
+    open: homeOpen,
+    items: showcase.items.map(function(item) {
+      return item.kind === 'saga' ? sagaShowcaseItem(item, progress) : storyShowcaseItem(item, progress);
+    }),
+  };
+}
+
+function resumeLatest() {
+  var resume = latestResume(libraryProgress());
+  if (resume) startStory(resume.entry, { resume: true });
+}
+
+// A pick's number and its pane button: a saga starts its default chapter, a story starts or resumes.
+function playFeatured(index) {
+  var item = showcase.items[index];
+  if (!item) return;
+  if (item.kind === 'saga') {
+    startChapter(sagaButton(sagaGraph, sagaGraph.sagas.get(item.id), libraryProgress()).chapterId);
+    return;
+  }
+  startStory(findEntry(item.path), { resume: !!loadSave(item.id) });
+}
+
+// Selecting another pick opens it; with toggle, repeating on the selected pick flips its accordion.
+function selectFeatured(index, toggle) {
+  if (!showcase.items[index]) return;
+  homeOpen = toggle && index === homeSelected ? !homeOpen : true;
+  homeSelected = index;
+  renderPicker();
+}
+
 function authorBanner(reader) {
-  if (!authorTools.error) return '';
-  var text = 'Author tools: ' + authorTools.error;
+  var problems = (authorTools.error ? [authorTools.error] : []).concat(authorTools.debug ? showcase.errors : []);
+  if (!problems.length) return '';
+  var text = 'Author tools: ' + problems.join('; ');
   return reader
     ? '<p class="r-author-error" role="alert">' + escapeHtml(text) + '</p>'
     : '<div class="author-error">' + escapeHtml(text) + '</div>';
@@ -828,25 +930,13 @@ function renderPicker() {
   setPageTitle();
   var twOn = isTypewriterOn();
 
-  var folders = {};
-  var rootStories = [];
-  visibleLibrary().forEach(function(entry) {
-    var cat = entry.category || null;
-    if (cat) { if (!folders[cat]) folders[cat] = []; folders[cat].push(entry); }
-    else rootStories.push(entry);
-  });
-
-  var menuEntries = [];
-
-  rootStories.forEach(function(entry) {
-    menuEntries.push(menuEntryFor(entry));
-  });
-
-  Object.keys(folders).sort().forEach(function(name) {
-    menuEntries.push({ type: 'folder', name: name });
-  });
-
+  var menu = libraryMenu();
+  var folders = menu.folders;
+  var menuEntries = menu.entries;
+  var model = homeModel();
+  var offset = model.items.length;
   activeMenuEntries = menuEntries;
+
   var totalPages = getTotalPages(menuEntries);
   var pagedEntries = getPagedEntries(menuEntries);
   var pagedItems = pagedEntries.map(function(me, i) {
@@ -854,12 +944,12 @@ function renderPicker() {
       ? (function(name) {
           var count = folders[name].length;
           return '<div class="terminal-list-item" data-action="open-folder" data-folder="' + escapeHtml(name) + '">' +
-            '<span class="item-num">' + (i + 1) + '.</span>' +
+            '<span class="item-num">' + (offset + i + 1) + '.</span>' +
             '<div><div class="item-name">📁 ' + escapeHtml(name) + '/</div>' +
             '<div class="item-meta">' + count + ' ' + (count === 1 ? 'story' : 'stories') + '</div></div>' +
             '</div>';
         })(me.name)
-      : renderMenuItem(me, i + 1);
+      : renderMenuItem(me, offset + i + 1);
   });
 
   var pageHint = totalPages > 1
@@ -871,12 +961,17 @@ function renderPicker() {
     authorBanner(false) +
     '<div class="terminal-title-box">Choices Matter</div>' +
     renderRule('A text adventure engine', 'green') +
-    renderRule('Select a Story', 'green') +
+    resumeHtml(model, false) +
+    (offset ? renderRule('Featured', 'green') + featuredHtml(model) : '') +
+    (offset ? renderRule('All stories', 'dim') : renderRule('Select a Story', 'green')) +
     '<div class="terminal-list">' + pagedItems.join('') + '</div>' +
     renderRule('', 'dim') +
     '<div class="terminal-footer">' +
     pageHint +
-    '<div class="footer-hint">Enter a number, <span class="key-back">Q</span> to visit repo, C to clear saves, or <span class="key-fwd">S</span> for settings. Press Enter to confirm.</div>' +
+    '<div class="footer-hint">Enter a number, <span class="key-back">Q</span> to visit repo, C to clear saves, or <span class="key-fwd">S</span> for settings. ' +
+    (offset ? '<span class="key-fwd">I</span>+number for details. ' : '') +
+    (model.resume ? '<span class="key-fwd">R</span> to resume. ' : '') +
+    'Press Enter to confirm.</div>' +
     '<div class="footer-typewriter">' +
     'T · Typewriter <span class="' + (twOn ? 'tw-state-on' : 'tw-state-off') + '">' + (twOn ? 'ON' : 'OFF') + '</span>' +
     ' &nbsp;&nbsp; A · Accessible mode <span class="' + (isAccessibleMode() ? 'tw-state-on' : 'tw-state-off') + '">' + (isAccessibleMode() ? 'ON' : 'OFF') + '</span>' +
@@ -2351,6 +2446,8 @@ function renderLibrary() {
   currentFolder = null;
   currentPage = 0;
   debugMode = false;
+  homeSelected = 0;
+  homeOpen = true;
   renderPicker();
 }
 
@@ -2438,7 +2535,17 @@ app.addEventListener('click', function(event) {
   var button = event.target.closest('[data-action]');
   if (!button) return;
   var action = button.dataset.action;
-  if (action === 'open-folder') {
+  if (action === 'home-resume') {
+    resumeLatest();
+  } else if (action === 'home-pick') {
+    selectFeatured(Number(button.dataset.index), false);
+  } else if (action === 'home-tag') {
+    selectFeatured(Number(button.dataset.index), true);
+  } else if (action === 'home-play') {
+    playFeatured(Number(button.dataset.index));
+  } else if (action === 'home-chapter') {
+    startChapter(button.dataset.id);
+  } else if (action === 'open-folder') {
     renderFolder(button.dataset.folder);
   } else if (action === 'chain-continue') {
     if (isTwAnimating()) { skipTypewriter(); return; }
@@ -2500,12 +2607,12 @@ function handleSubmit(input) {
       return;
     }
     if (input === 's') { settingsDraft = null; renderSettings(); return; }
-    var n = parseInt(input, 10);
-    var ps = getPageSize();
-    if (n >= 1 && n <= Math.min(ps, activeMenuEntries.length - currentPage * ps)) {
-      var me = activeMenuEntries[currentPage * ps + (n - 1)];
-      openMenuEntry(me);
-    }
+    var command = parseLibraryInput(input, showcase.items.length, getPagedEntries(activeMenuEntries).length);
+    if (!command) return;
+    if (command.type === 'resume') resumeLatest();
+    else if (command.type === 'info') selectFeatured(command.index, true);
+    else if (command.type === 'feature') playFeatured(command.index);
+    else openMenuEntry(getPagedEntries(activeMenuEntries)[command.index]);
 
   } else if (currentScreen === 'folder') {
     if (input === 'q' || input === 'b') { renderLibrary(); return; }
@@ -2670,7 +2777,7 @@ document.addEventListener('keydown', function(e) {
     if (getTotalPages(activeMenuEntries) > 1) {
       if (keyUp === 'W') { e.preventDefault(); changePage(-1);        return; }
       if (keyUp === 'D') { e.preventDefault(); changePage(+1);        return; }
-      if (key === '0')   { e.preventDefault(); changePage(-Infinity); return; }
+      if (key === '0' && !pendingInput) { e.preventDefault(); changePage(-Infinity); return; }
     }
   }
 
@@ -2797,6 +2904,16 @@ mobileCapture.addEventListener('keydown', function(e) {
 
 // --- Boot ---
 
+async function loadShowcase() {
+  try {
+    const response = await fetch("web/showcase.json");
+    if (!response.ok) throw new Error(String(response.status));
+    return resolveShowcase(await response.json(), library, sagaGraph, sagaLayoutInfo.duplicates);
+  } catch {
+    return { items: [], errors: ["showcase.json could not be read"] };
+  }
+}
+
 async function loadLibrary() {
   const manifestResponse = await fetch("web/stories.json");
   if (!manifestResponse.ok) throw new Error("Could not load story manifest.");
@@ -2810,6 +2927,7 @@ async function loadLibrary() {
   const infos = cliOrder(library).map((entry) => chapterInfoFromStory(entry.path, entry.story));
   sagaGraph = buildSagaGraph(infos);
   sagaLayoutInfo = sagaLayout(sagaGraph, infos.filter((info) => info.sagaId != null));
+  showcase = await loadShowcase();
   renderLibrary();
 }
 
