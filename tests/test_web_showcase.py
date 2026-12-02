@@ -184,3 +184,76 @@ def test_parse_library_input() -> None:
 def test_parse_library_input_without_showcase() -> None:
     out = _json(_SAGA + "console.log(JSON.stringify(['1', 'i1'].map((s) => parseLibraryInput(s, 0, 5))));")
     assert out == [{"type": "list", "index": 0}, None]
+
+
+# One fixture model: a branching saga and a single story.
+_VIEW = """
+import { resumeHtml, featuredHtml, readerFeaturedHtml } from './web/showcaseView.js';
+const rows = [
+  [{ id: 'saga_demo_ch1', key: '1', label: 'Chapter One: The Bridge', state: 'finished' }],
+  [{ id: 'saga_demo_ch2a', key: '2A', label: '2A — Chapter Two: The Far Bank', state: 'ready' },
+   { id: null, key: '2B', label: null, state: 'locked' }],
+  [{ id: null, key: '3', label: null, state: 'locked' }],
+];
+const common = { date: '23 Nov 2026', version: '1.0', teaser: 'A bridge.', notes: 'First saga.', hasSave: false, hasWarnings: false };
+const sagaItem = { ...common, kind: 'saga', id: 'saga_demo', path: 'a.json', title: 'The Last Ferry', summary: '4 chapters',
+  pane: { type: 'saga', rows, button: { chapterId: 'saga_demo_ch2a', text: 'Start: 2A — Chapter Two: The Far Bank' } } };
+const storyItem = { ...common, kind: 'story', id: 'guest', path: 'b.json', title: 'The One-Eyed Guest', summary: 'by Fable · 10–15 min',
+  pane: { type: 'story', slots: [true, false, false], button: { text: 'Play' } } };
+const model = (o = {}) => ({ resume: null, firstVisit: false, selected: 0, open: true, items: [sagaItem, storyItem], ...o });
+"""
+
+
+def test_terminal_showcase_open_saga() -> None:
+    html = _run(_VIEW + "console.log(featuredHtml(model()));")
+    assert "v1.0 · 23 Nov 2026 ▾" in html and "Teaser" in html and "Release notes" in html
+    assert "· 2B — ???" in html and "The Skiff" not in html
+    assert 'data-action="home-chapter" data-id="saga_demo_ch2a"' in html
+    assert html.count('data-action="home-chapter"') == 2
+    assert html.count('data-action="home-pick"') == 2 and "Start here" not in html
+
+
+def test_closed_accordion_and_story_pane() -> None:
+    html = _run(_VIEW + "console.log(featuredHtml(model({ selected: 1, open: false })));")
+    assert "▸" in html and "Teaser" not in html
+    assert html.count("✓ found") == 1 and html.count("???") == 2 and "Play" in html
+
+
+def test_first_visit_marks_hero() -> None:
+    out = _json(_VIEW + """console.log(JSON.stringify(
+  [featuredHtml, readerFeaturedHtml].flatMap((f) =>
+    [f(model({ firstVisit: true })), f(model({ firstVisit: true, selected: 1 }))])));""")
+    assert [html.count(">Start here<") for html in out] == [2, 1, 2, 1]
+
+
+def test_reader_showcase_semantics() -> None:
+    html = _run(_VIEW + "console.log(readerFeaturedHtml(model()));")
+    assert 'aria-pressed="true"' in html and 'aria-expanded="true"' in html
+    assert 'aria-controls="r-showcase-acc"' in html and "Chapter 3, not yet reached" in html
+    assert '<section class="r-showcase-pane" aria-labelledby="r-showcase-title">' in html
+    assert "2A — Chapter Two: The Far Bank, ready to start" in html
+    closed = _run(_VIEW + "console.log(readerFeaturedHtml(model({ selected: 1, open: false })));")
+    assert 'id="r-showcase-acc" hidden' in closed and "1 of 3 endings found" in closed
+
+
+def test_hostile_text_is_escaped() -> None:
+    out = _json(_VIEW + """const bad = '<img src=x onerror=1> "q"';
+const hostile = { ...sagaItem, title: bad, teaser: bad, notes: bad, version: bad, summary: bad };
+const m = model({ items: [hostile], resume: { label: bad } });
+console.log(JSON.stringify([featuredHtml(m), readerFeaturedHtml(m), resumeHtml(m, false), resumeHtml(m, true)]));""")
+    for html in out:
+        assert "<img" not in html and "&lt;img" in html and '"q"' not in html
+
+
+def test_resume_bar() -> None:
+    out = _json(_VIEW + """const m = model({ resume: { label: 'The Last Train' } });
+console.log(JSON.stringify([resumeHtml(model(), false), resumeHtml(m, false), resumeHtml(m, true)]));""")
+    assert out[0] == ""
+    for bar in out[1:]:
+        assert 'data-action="home-resume"' in bar and "The Last Train" in bar
+
+
+def test_no_items_renders_nothing() -> None:
+    out = _json(_VIEW + """console.log(JSON.stringify(
+  [featuredHtml(model({ items: [] })), readerFeaturedHtml(model({ items: [] }))]));""")
+    assert out == ["", ""]
