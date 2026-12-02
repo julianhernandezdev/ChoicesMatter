@@ -10,6 +10,7 @@ All notable changes to Choices Matter, most recent first.
 - **Added** A curated showcase on the web library screen: up to four featured stories or sagas, each with a release tag (version and date) that opens a teaser and release notes. A saga shows its chapter map with the player's progress, unreached names hidden; a story shows its found endings
 - **Added** A resume bar for the most recent save (`R`), `I`+number for a pick's details, and `web/showcase.json` to curate the picks
 - **Changed** Featured picks take the first numbers and the list follows; featured top-level stories are not repeated in the list. `0` jumps to the first page only on an empty prompt
+- **Changed** The library's typing prompt stays pinned to the bottom of the window, since the showcase pushes the footer below a laptop-height screen
 - **Added** `web/showcase.js`, `web/showcaseView.js`, `tests/test_web_showcase.py`
 
 ### Web Design System — Tokens, CRT Theme

@@ -977,10 +977,10 @@ function renderPicker() {
     'T · Typewriter <span class="' + (twOn ? 'tw-state-on' : 'tw-state-off') + '">' + (twOn ? 'ON' : 'OFF') + '</span>' +
     ' &nbsp;&nbsp; A · Accessible mode <span class="' + (isAccessibleMode() ? 'tw-state-on' : 'tw-state-off') + '">' + (isAccessibleMode() ? 'ON' : 'OFF') + '</span>' +
     ' &nbsp;&nbsp; P · Phosphor <span class="' + (themeLabel() === 'OFF' ? 'tw-state-off' : 'tw-state-on') + '">' + themeLabel() + '</span>' +
-    '</div>' +
-    '<div class="terminal-prompt-line"></div>' +
+    '</div></div>' +
+    '<div class="terminal-prompt-line library-prompt"></div>' +
     '<button class="mobile-keyboard-btn" data-action="show-keyboard" aria-label="Open keyboard">⌨ Tap to type</button>' +
-    '</div></div>';
+    '</div>';
   updatePrompt();
 }
 
@@ -2784,6 +2784,11 @@ document.addEventListener('keydown', function(e) {
     return;
   }
 
+  // The showcase's buttons keep their native Space and Enter while nothing is typed. Once something
+  // is typed, Enter submits it and must not also press the focused button.
+  var onHomeButton = !!e.target.closest?.('button[data-action^="home-"]');
+  if (onHomeButton && !pendingInput && key === ' ') return;
+
   if (keyUp === 'BACKSPACE') {
     pendingInput = pendingInput.slice(0, -1);
     updatePrompt();
@@ -2792,6 +2797,7 @@ document.addEventListener('keydown', function(e) {
   }
 
   if (keyUp === 'ENTER') {
+    if (onHomeButton && pendingInput) e.preventDefault();
     if (currentScreen === 'name-prompt') {
       var rawName = pendingInput.trim(); // preserve case — do NOT toLowerCase
       pendingInput = '';

@@ -299,3 +299,39 @@ def test_reader_paging_keeps_focus_in_the_list_and_library_visits_reset_it() -> 
 def test_reader_showcase_styles() -> None:
     assert ".reader-screen .r-showcase-split" in CSS
     assert ".reader-screen .r-showcase-pick" in CSS and "min-height: 44px" in CSS[CSS.index(".reader-screen .r-showcase-resume"):]
+
+
+def test_committed_showcase_text_names_no_hidden_chapter() -> None:
+    # The map hides chapters the player has not reached; the copy beside it must not name them.
+    out = _json(_LIB + """const raw = JSON.parse(fs.readFileSync('web/showcase.json','utf8'));
+console.log(JSON.stringify(resolve(raw).items.filter((i) => i.kind === 'saga').map((i) => {
+  const saga = graph.sagas.get(i.id);
+  return { text: i.teaser + ' ' + i.notes, saga: saga.title,
+    hidden: graph.chaptersOf(saga).filter((c) => c.storyId !== saga.entry).map((c) => c.title) };
+})));""")
+    leaks = []
+    for item in out:
+        for title in item["hidden"]:
+            name = title.split(": ", 1)[-1]
+            if name == item["saga"]:
+                continue
+            if name.removeprefix("The ").lower() in item["text"].lower():
+                leaks.append(name)
+    assert leaks == []
+
+
+def test_terminal_showcase_buttons_keep_native_space_and_enter() -> None:
+    keys = APP[APP.index("document.addEventListener('keydown'"):APP.index("// --- Mobile keyboard capture ---")]
+    assert """closest?.('button[data-action^="home-"]')""" in keys
+    assert "if (onHomeButton && !pendingInput && key === ' ') return;" in keys
+    assert "if (onHomeButton && pendingInput) e.preventDefault();" in keys
+
+
+def test_library_prompt_stays_on_screen_below_the_showcase() -> None:
+    # The showcase pushes the footer past a laptop viewport, so typed input needs a pinned line.
+    body = APP[APP.index("function renderPicker() {"):APP.index("function renderFolder(folderName) {")]
+    assert 'class="terminal-prompt-line library-prompt"' in body
+    # A sibling of the footer: sticky inside the footer could never rise above it.
+    assert """'</div></div>' +\n    '<div class="terminal-prompt-line library-prompt"></div>'""" in body.replace("\r", "")
+    rule = CSS[CSS.index(".library-prompt"):]
+    assert "position: sticky; bottom: 0;" in rule[:rule.index("}")]

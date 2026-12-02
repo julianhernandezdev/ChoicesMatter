@@ -2,9 +2,9 @@
   "items": [
     { "saga": "census_of_the_dead", "date": "2026-11-23",
       "teaser": "Someone has to count the dead. This quarter it is you.",
-      "notes": "All five chapters released, from The Bureau to The Archive." },
+      "notes": "All five chapters released." },
     { "saga": "saga_demo", "date": "2026-09-21",
-      "teaser": "A bridge, a far bank and one crossing left.",
+      "teaser": "A bridge, a river and one crossing left.",
       "notes": "First saga: your choices carry between chapters." },
     { "story": "the_one_eyed_guest", "date": "2026-07-05",
       "teaser": "A visitor at the door sees more than they should.",

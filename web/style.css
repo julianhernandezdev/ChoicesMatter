@@ -703,3 +703,6 @@ button.showcase-node:hover,
 @media (max-width: 600px) {
   .reader-screen .r-showcase-split { grid-template-columns: 1fr; }
 }
+
+/* The showcase pushes the footer past short viewports; keep what the player types in view. */
+.library-prompt { position: sticky; bottom: 0; background: var(--cm-color-bg); padding: var(--cm-space-2) 0; }
