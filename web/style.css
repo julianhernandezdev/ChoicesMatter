@@ -172,6 +172,7 @@ body {
 .badge-warning { color: var(--yellow); }
 .badge-resume  { color: var(--green); }
 .badge-saga    { color: var(--cyan); }
+.badge-error   { color: var(--red); }
 .badge-complete { color: var(--green); }
 .badge-more    { color: var(--dim); }
 
@@ -589,3 +590,4 @@ body.reader-mode {
 /* === SAGA ENDINGS === */
 .terminal-closing { display: block; text-align: center; color: var(--dim); margin: 0.6em 0; }
 .reader-screen .r-closing { text-align: center; color: var(--r-ink-muted); font-style: italic; margin: 12px 0; }
+.reader-screen .r-badge.error { background: var(--r-neutral-bg); color: #b00020; }

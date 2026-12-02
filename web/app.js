@@ -1,6 +1,6 @@
 import { createRun, currentView, applySets, commitSettingValue, commitTextSetting, corruptionCount, resolvePlayerName, BUILTIN_PLAYER_NAME, endingKind, buildSeed, CLOSING_LINES } from "./engine.js";
 import { loadSave, writeSave, deleteSave, loadGallery, recordEnding, clearAllProgress, buildProgress, loadHandoff, writeHandoff, deleteHandoff } from "./storage.js";
-import { chapterInfoFromStory, chapterLabelText, buildSagaGraph, sagaLayout } from "./saga.js";
+import { chapterInfoFromStory, chapterLabelText, buildSagaGraph, sagaLayout, cliOrder } from "./saga.js";
 import { isTypewriterOn, setSessionTw, isTwAnimating, startTypewriter, skipTypewriter, loadTypewriterSettings, saveTypewriterSettings, TYPEWRITER_DEFAULTS } from "./typewriter.js";
 
 const app = document.getElementById("app");
@@ -53,7 +53,7 @@ var sagaHome = { sagaId: null, listed: [], defaultIndex: 1 };
 
 let library = [];
 let sagaGraph = null;
-let sagaLayoutInfo = { anchors: new Map(), hidden: new Set() };
+let sagaLayoutInfo = { anchors: new Map(), hidden: new Set(), duplicates: new Map() };
 let currentRun = null;
 let lastSaved = "";
 
@@ -243,8 +243,42 @@ function visibleLibrary() {
 }
 
 function menuEntryFor(entry) {
+  var dup = sagaLayoutInfo.duplicates.get(entry.path);
+  if (dup && !sagaLayoutInfo.hidden.has(entry.path)) {
+    var winnerName = dup.winner.path.split('/').pop();
+    return {
+      type: 'error', entry: entry,
+      message: "duplicate story id '" + dup.loser.storyId + "': already used by '" + winnerName + "', so this file is ignored",
+    };
+  }
   var saga = sagaLayoutInfo.anchors.get(entry.path);
   return saga ? { type: 'saga', entry: entry, saga: saga } : { type: 'story', entry: entry };
+}
+
+function isErrorEntry(me) {
+  return me.type === 'error' || (me.type === 'saga' && me.saga.problems.length > 0);
+}
+
+function errorMessage(me) {
+  return me.type === 'error' ? me.message : me.saga.problems.join('; ');
+}
+
+function errorTitle(me) {
+  return me.type === 'error' ? storyTitle(me.entry) : me.saga.title;
+}
+
+function renderErrorEntry(me, num) {
+  return '<div class="terminal-list-item" data-action="open-error" data-path="' + escapeHtml(me.entry.path) + '">' +
+    '<span class="item-num">' + num + '.</span>' +
+    '<div><div class="item-name">' + escapeHtml(errorTitle(me)) + ' <span class="badge-error">-ERROR</span></div></div>' +
+    '</div>';
+}
+
+function renderAccessibleErrorItem(me) {
+  var title = errorTitle(me);
+  return '<li><button class="r-story-btn" aria-label="' + escapeHtml(title) + ', error">' +
+    '<span class="r-story-name">' + escapeHtml(title) + ' <span class="r-badge error">-ERROR</span></span>' +
+    '</button></li>';
 }
 
 function sagaSummary(saga) {
@@ -282,6 +316,7 @@ function renderSagaEntry(me, num) {
 }
 
 function renderMenuItem(me, num) {
+  if (isErrorEntry(me)) return renderErrorEntry(me, num);
   return me.type === 'saga' ? renderSagaEntry(me, num) : renderPickerEntry(me.entry, num);
 }
 
@@ -306,11 +341,14 @@ function renderAccessibleSagaItem(me) {
 
 function openMenuEntry(me) {
   if (me.type === 'folder') renderFolder(me.name);
+  else if (isErrorEntry(me)) renderErrorScreen(errorTitle(me), errorMessage(me));
   else if (me.type === 'saga') openSaga(me.saga.sagaId);
   else startStory(me.entry, { resume: !!loadSave(me.entry.story.meta.id) });
 }
 
 function openSaga(sagaId) {
+  var saga = sagaGraph.sagas.get(sagaId);
+  if (saga && saga.problems.length) { renderErrorScreen(saga.title, saga.problems.join('; ')); return; }
   renderSagaHome(sagaId);
 }
 
@@ -478,6 +516,51 @@ function renderAccessibleSagaHome(sagaId) {
   if (target) target.focus();
 }
 
+// --- Error screen (broken sagas, duplicate chapter ids) ---
+
+var errorShown = null; // {title, message}
+
+function errorReturn() {
+  errorShown = null;
+  if (currentFolder) renderFolder(currentFolder);
+  else renderPicker();
+}
+
+function renderErrorScreen(title, message) {
+  if (isAccessibleMode()) { renderAccessibleErrorScreen(title, message); return; }
+  document.body.classList.remove('reader-mode');
+  pendingInput = '';
+  currentScreen = 'error';
+  errorShown = { title: title, message: message };
+  setPageTitle(title, 'Error');
+  app.innerHTML =
+    '<div class="terminal-screen">' +
+    '<div class="error-card"><h1>' + escapeHtml(title) + ' -ERROR</h1>' +
+    '<p>' + escapeHtml(message) + '</p></div>' +
+    '<div class="terminal-footer">' +
+    '<div class="terminal-prompt-line"></div>' +
+    '<button class="mobile-keyboard-btn" data-action="show-keyboard" aria-label="Open keyboard">\u2328 Tap to type</button>' +
+    '</div></div>';
+  updatePrompt();
+}
+
+function renderAccessibleErrorScreen(title, message) {
+  document.body.classList.add('reader-mode');
+  pendingInput = '';
+  currentScreen = 'error';
+  errorShown = { title: title, message: message };
+  setPageTitle(title, 'Error');
+  app.innerHTML =
+    '<main class="reader-screen">' +
+    '<h1 class="r-page-title">' + escapeHtml(title) + '</h1>' +
+    '<p class="r-page-sub" role="alert">' + escapeHtml(message) + '</p>' +
+    '<div class="r-nav"><button class="r-btn primary r-back-btn">&#8592; Back</button></div>' +
+    '</main>';
+  var back = app.querySelector('.r-back-btn');
+  back.addEventListener('click', errorReturn);
+  back.focus();
+}
+
 // --- Settings UI helpers ---
 
 var SPEED_PRESETS = [
@@ -618,6 +701,7 @@ function promptPrefix() {
     var pn = _resolvePlayerName('', namePromptEntry.story.meta);
     return 'Name' + (pn ? ' [' + escapeHtml(pn) + ']' : '') + ': ';
   }
+  if (currentScreen === 'error')          return 'Press <span class="key-fwd">Enter</span> to return: ';
   if (currentScreen === 'replay-confirm') return 'Continue? [<span class="key-fwd">Y</span>/<span class="key-back">N</span>]: ';
   if (currentScreen === 'saga-home')      return 'Chapter (Enter for ' + sagaHome.defaultIndex + ', <span class="key-back">B</span> to go back): ';
   if (currentScreen === 'game')           return 'Your choice (or <span class="key-back">Q</span> to menu): ';
@@ -1233,6 +1317,7 @@ function renderAccessiblePicker() {
         '<span class="r-story-meta">' + count + ' ' + (count === 1 ? 'story' : 'stories') + '</span>' +
         '</button></li>';
     }
+    if (isErrorEntry(me)) return renderAccessibleErrorItem(me);
     if (me.type === 'saga') return renderAccessibleSagaItem(me);
     var entry = me.entry;
     var story = entry.story;
@@ -1331,6 +1416,7 @@ function renderAccessibleFolder(folderName) {
   var pagedEntries = getPagedEntries(activeMenuEntries);
 
   var itemsHtml = pagedEntries.map(function(me, i) {
+    if (isErrorEntry(me)) return renderAccessibleErrorItem(me);
     if (me.type === 'saga') return renderAccessibleSagaItem(me);
     var entry = me.entry;
     var story = entry.story;
@@ -2271,6 +2357,9 @@ app.addEventListener('click', function(event) {
     startChapter(sagaHome.listed[Number(button.dataset.index)]);
   } else if (action === 'open-saga') {
     openSaga(button.dataset.saga);
+  } else if (action === 'open-error') {
+    var errEntry = findEntry(button.dataset.path);
+    if (errEntry) openMenuEntry(menuEntryFor(errEntry));
   } else if (action === 'pick-story') {
     var entry = findEntry(button.dataset.path);
     if (entry) startStory(entry, { resume: !!loadSave(entry.story.meta.id) });
@@ -2303,7 +2392,8 @@ app.addEventListener('click', function(event) {
 
 function handleSubmit(input) {
   if (!input) {
-    if (currentScreen === 'saga-home') startChapter(sagaHome.listed[sagaHome.defaultIndex - 1]);
+    if (currentScreen === 'error') errorReturn();
+    else if (currentScreen === 'saga-home') startChapter(sagaHome.listed[sagaHome.defaultIndex - 1]);
     else if (currentScreen === 'replay-confirm') leaveRun(); // Enter = no
     else if (currentScreen === 'ending' && endingNow && endingNow.kind === 'chain') continueChain(); // Enter continues
     return;
@@ -2333,6 +2423,9 @@ function handleSubmit(input) {
       var fullIdxF = currentPage * psf + (nf - 1);
       openMenuEntry(activeMenuEntries[fullIdxF]);
     }
+
+  } else if (currentScreen === 'error') {
+    if (input === 'b' || input === 'q') errorReturn();
 
   } else if (currentScreen === 'replay-confirm') {
     if (input === 'y') confirmReplay();
@@ -2620,9 +2713,9 @@ async function loadLibrary() {
     return { ...item, story: await storyResponse.json() };
   }));
   library = entries.sort((a, b) => storyTitle(a).localeCompare(storyTitle(b)));
-  const infos = library.map((entry) => chapterInfoFromStory(entry.path, entry.story));
+  const infos = cliOrder(library).map((entry) => chapterInfoFromStory(entry.path, entry.story));
   sagaGraph = buildSagaGraph(infos);
-  sagaLayoutInfo = sagaLayout(sagaGraph);
+  sagaLayoutInfo = sagaLayout(sagaGraph, infos.filter((info) => info.sagaId != null));
   renderLibrary();
 }
 

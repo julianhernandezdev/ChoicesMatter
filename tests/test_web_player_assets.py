@@ -245,3 +245,13 @@ def test_app_js_handles_saga_ending_kinds() -> None:
     assert "writeHandoff(" in app and "buildSeed(" in app
     css = (ROOT / "web" / "style.css").read_text(encoding="utf-8")
     assert ".terminal-closing" in css and ".r-closing" in css
+
+
+def test_app_js_has_saga_error_rows_and_screen() -> None:
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    for name in ("renderErrorScreen", "renderAccessibleErrorScreen", "errorReturn"):
+        assert f"function {name}(" in app, name
+    assert "type: 'error'" in app
+    assert "-ERROR" in app
+    assert "cliOrder(" in app
+    assert "currentScreen = 'error'" in app
