@@ -6,6 +6,12 @@ All notable changes to Choices Matter, most recent first.
 
 ## [Unreleased]
 
+### Stricter Story Checks
+- **Changed** A key written twice in the same JSON object is now a load error in the CLI and validator; before, the last copy silently replaced the earlier one. The web player does not check this
+- **Fixed** A list or object given as `ending_type`, an inset or overlay `position`, or a corruption `mode` / `resolve_style` raised a `TypeError` traceback instead of a validation error
+- **Added** `scripts/validate_story.py` warns on unknown keys, suggesting the closest known one, and, for stories without `saga_id`, on flags that `requires` or inline conditionals need but nothing sets
+- **Added** `tests/test_validate_strict.py`
+
 ### Web Home Showcase
 - **Added** A curated showcase on the web library screen: up to four featured stories or sagas, each with a release tag (version and date) that opens a teaser and release notes. A saga shows its chapter map with the player's progress, unreached names hidden; a story shows its found endings
 - **Added** A resume bar for the most recent save (`R`), `I`+number for a pick's details, and `web/showcase.json` to curate the picks

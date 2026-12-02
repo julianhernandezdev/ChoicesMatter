@@ -572,7 +572,7 @@ python scripts/validate_story.py stories/horror/*.json stories/sci-fi/*.json
 
 Pass all of a saga's files together to check the whole saga (dangling links, cycles, exports); add `--strict` to treat a missing next chapter as an error.
 
-Output: `WARN` for unreachable nodes and saga warnings, `ERROR` for dead-ends, schema failures and saga graph problems. Exit codes: `0` = clean, `1` = errors found, `2` = no arguments.
+Output: `WARN` for unreachable nodes, unknown keys (usually typos, with a suggested spelling), saga warnings and, outside sagas, flags a story needs but nothing sets; `ERROR` for dead-ends, schema failures (including a key written twice in the same object) and saga graph problems. Exit codes: `0` = clean, `1` = errors found, `2` = no arguments.
 
 ## Project Structure
 

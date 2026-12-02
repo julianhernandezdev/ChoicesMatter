@@ -14,7 +14,11 @@ Checks performed (in order):
        is_ending marker are reported as ERRORs.  (The engine treats empty
        choices as an implicit ending, but the missing marker is almost always
        an authoring mistake.)
-    4. Saga checks (cross-file, over the files passed) — chapter graph problems,
+    4. Unknown keys — a key the loader does not read (usually a typo) is a
+       WARN, with the closest known key suggested.
+    5. Unprovided flags (stories without saga_id) — a flag that `requires` or an
+       inline conditional needs but nothing sets is a WARN.
+    6. Saga checks (cross-file, over the files passed) — chapter graph problems,
        dangling next_story, export and flag-provision warnings.  --strict
        promotes dangling links to ERROR.
 
@@ -23,9 +27,11 @@ Exit codes:
     1 — one or more files have errors
     2 — no arguments provided
 """
+import json
 import re
 import sys
 from collections import deque
+from difflib import get_close_matches
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -52,6 +58,60 @@ def reachable_nodes(story: Story) -> set[str]:
     return seen
 
 
+# Every key the loader reads, per kind of object. A new story field must be added here.
+_ROOT_KEYS = ("meta", "nodes")
+_META_KEYS = (
+    "id", "title", "version", "author", "start_node", "est_time", "warnings",
+    "auto_visited_flags", "name_prompt", "name_default", "saga_id", "saga_title",
+    "chapter_label",
+)
+_NODE_KEYS = (
+    "text", "choices", "insets", "overlays", "is_ending", "ending_type", "scene",
+    "choice_number_color", "corruption", "next_story", "exports", "chapter_transition",
+    "saga_end",
+)
+_CHOICE_KEYS = ("label", "next", "requires", "sets", "color", "obfuscated")
+_ITEM_KEYS = ("text", "position", "style", "requires")  # insets and overlays
+
+
+def unknown_keys(raw: dict) -> list[str]:
+    """Warnings for keys the loader ignores. Expects a file StoryLoader has accepted."""
+    warnings: list[str] = []
+
+    def check(obj: dict, known: tuple[str, ...], where: str) -> None:
+        for key in obj:
+            if key in known:
+                continue
+            match = get_close_matches(key, known, n=1)
+            hint = f" - did you mean '{match[0]}'?" if match else ""
+            warnings.append(f"{where}: unknown key '{key}' is ignored{hint}")
+
+    check(raw, _ROOT_KEYS, "top level")
+    check(raw["meta"], _META_KEYS, "meta")
+    for node_id, node in raw["nodes"].items():
+        check(node, _NODE_KEYS, f"node '{node_id}'")
+        for field, known, name in (
+            ("choices", _CHOICE_KEYS, "choice"),
+            ("insets", _ITEM_KEYS, "inset"),
+            ("overlays", _ITEM_KEYS, "overlay"),
+        ):
+            for idx, item in enumerate(node.get(field, []), start=1):
+                check(item, known, f"node '{node_id}' {name} #{idx}")
+    return warnings
+
+
+def unprovided_flags(story: Story) -> list[str]:
+    """Warnings for flags a standalone story needs but can never have."""
+    provided = _flags_set(story) | {"player_name"}
+    if story.auto_visited_flags:
+        provided |= {f"visited_{node_id}" for node_id in story.nodes}
+    return [
+        f"node '{node_id}' needs flag '{flag}' but nothing sets it"
+        for flag, node_id in _flags_needed(story).items()
+        if flag not in provided
+    ]
+
+
 def validate_file(path: Path) -> tuple[list[str], list[str]]:
     """Return (warnings, errors) for one story file."""
     warnings: list[str] = []
@@ -62,6 +122,11 @@ def validate_file(path: Path) -> tuple[list[str], list[str]]:
     except StoryValidationError as exc:
         errors.append(str(exc))
         return warnings, errors
+
+    warnings.extend(unknown_keys(json.loads(path.read_text(encoding="utf-8-sig"))))
+    if not story.saga_id:
+        # A chapter may get flags from its parent, so sagas are checked across files.
+        warnings.extend(unprovided_flags(story))
 
     reachable = reachable_nodes(story)
 

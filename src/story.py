@@ -88,6 +88,17 @@ class Story:
 
 class StoryLoader:
     @staticmethod
+    def _reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict:
+        # Plain JSON loading keeps the last copy and drops the rest without a word,
+        # so a pasted node would silently replace the one the author wrote first.
+        result: dict = {}
+        for key, value in pairs:
+            if key in result:
+                raise StoryValidationError(f"duplicate key '{key}'")
+            result[key] = value
+        return result
+
+    @staticmethod
     def discover(stories_dir: Path) -> list[Path]:
         if not stories_dir.exists():
             return []
@@ -113,7 +124,12 @@ class StoryLoader:
         try:
             # "utf-8-sig" reads normal UTF-8 and also forgives the invisible marker Notepad
             # likes to put at the start of a file.
-            raw = json.loads(path.read_text(encoding="utf-8-sig"))
+            raw = json.loads(
+                path.read_text(encoding="utf-8-sig"),
+                object_pairs_hook=StoryLoader._reject_duplicate_keys,
+            )
+        except StoryValidationError as e:
+            raise StoryValidationError(f"'{path.name}': {e}") from e
         except UnicodeDecodeError as e:
             # Saved as something other than UTF-8. That is one broken story, not a reason
             # for the whole game to fall over.
@@ -171,7 +187,7 @@ class StoryLoader:
                 )
 
             ending_type = node_data.get("ending_type", "neutral")
-            if ending_type not in _ENDING_TYPES:
+            if not isinstance(ending_type, str) or ending_type not in _ENDING_TYPES:
                 raise StoryValidationError(
                     f"'{path.name}': node '{node_id}' field 'ending_type' must be one of: bad, good, neutral"
                 )
@@ -538,7 +554,7 @@ class StoryLoader:
             if not isinstance(overlay_data, dict):
                 raise StoryValidationError(f"'{file_name}': {location} must be an object")
             position = overlay_data.get("position", "after")
-            if position not in _OVERLAY_POSITIONS:
+            if not isinstance(position, str) or position not in _OVERLAY_POSITIONS:
                 raise StoryValidationError(
                     f"'{file_name}': {location} field 'position' must be 'before' or 'after'"
                 )
@@ -566,7 +582,7 @@ class StoryLoader:
             if not isinstance(inset_data, dict):
                 raise StoryValidationError(f"'{file_name}': {location} must be an object")
             position = inset_data.get("position", "before")
-            if position not in _OVERLAY_POSITIONS:
+            if not isinstance(position, str) or position not in _OVERLAY_POSITIONS:
                 raise StoryValidationError(
                     f"'{file_name}': {location} field 'position' must be 'before' or 'after'"
                 )
@@ -633,13 +649,13 @@ class StoryLoader:
                     )
             if "mode" in value:
                 m = value["mode"]
-                if m not in _CORRUPTION_MODES:
+                if not isinstance(m, str) or m not in _CORRUPTION_MODES:
                     raise StoryValidationError(
                         f"'{filename}': node '{node_id}' corruption mode must be 'consistent' or 'random', got '{m}'"
                     )
             if "resolve_style" in value:
                 r = value["resolve_style"]
-                if r not in _RESOLVE_STYLES:
+                if not isinstance(r, str) or r not in _RESOLVE_STYLES:
                     raise StoryValidationError(
                         f"'{filename}': node '{node_id}' corruption resolve_style must be 'decay' or 'cascade', got '{r}'"
                     )
