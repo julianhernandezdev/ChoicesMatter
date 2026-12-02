@@ -207,3 +207,83 @@ console.log(JSON.stringify(buildSeed(node, { trust: 3, player_name: 'Ana', other
 def test_build_seed_omits_absent_player_name() -> None:
     out = _json(_ENGINE + "console.log(JSON.stringify(buildSeed({ exports: ['a'] }, { a: false })));")
     assert out == {"a": False}
+
+
+# ---------------------------------------------------------------------------
+# storage.js — chapter-entry seeds and progress snapshot
+# ---------------------------------------------------------------------------
+
+_STORAGE = """
+const store = new Map();
+const api = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => { store.set(k, String(v)); },
+  removeItem: (k) => { store.delete(k); },
+};
+globalThis.localStorage = new Proxy(api, {
+  ownKeys: () => [...store.keys()],
+  getOwnPropertyDescriptor: (_t, k) => (store.has(k) ? { enumerable: true, configurable: true, value: store.get(k) } : undefined),
+});
+const s = await import('./web/storage.js');
+const HK = (id) => 'choices-matter:handoff:' + id;
+"""
+
+
+def test_handoff_roundtrip() -> None:
+    out = _json(_STORAGE + """
+s.writeHandoff('b', 'a', { trust: 1, player_name: 'Ana' });
+const rec = s.loadHandoff('b');
+s.deleteHandoff('b');
+console.log(JSON.stringify({ rec, after: s.loadHandoff('b') }));
+""")
+    assert out["rec"]["story_id"] == "b"
+    assert out["rec"]["from_story"] == "a"
+    assert out["rec"]["state"] == {"trust": 1, "player_name": "Ana"}
+    assert isinstance(out["rec"]["timestamp"], str) and out["rec"]["timestamp"]
+    assert out["after"] is None
+
+
+def test_corrupt_handoff_is_absent() -> None:
+    out = _json(_STORAGE + """
+localStorage.setItem(HK('bad'), '{not json');
+localStorage.setItem(HK('nostate'), JSON.stringify({ story_id: 'nostate', state: 5 }));
+localStorage.setItem(HK('nulltime'), JSON.stringify({ story_id: 'nulltime', from_story: 'a', state: {}, timestamp: null }));
+const infos = ['bad', 'nostate', 'nulltime'].map((id) => ({ storyId: id }));
+const p = s.buildProgress(infos);
+console.log(JSON.stringify({
+  bad: s.loadHandoff('bad'), nostate: s.loadHandoff('nostate'),
+  nulltime: s.loadHandoff('nulltime') !== null,
+  seeds: [...p.seeds].sort(), activity: p.activity,
+}));
+""")
+    assert out["bad"] is None
+    assert out["nostate"] is None
+    assert out["nulltime"] is True
+    assert out["seeds"] == ["nulltime"]
+    assert out["activity"] == {"nulltime": ""}
+
+
+def test_clear_all_progress_removes_handoffs() -> None:
+    out = _json(_STORAGE + """
+s.writeHandoff('b', 'a', {});
+s.clearAllProgress();
+console.log(JSON.stringify(s.loadHandoff('b')));
+""")
+    assert out is None
+
+
+def test_build_progress_collects_saves_seeds_found() -> None:
+    out = _json(_STORAGE + """
+s.writeSave({ meta: { id: 'a' } }, { nodeId: 'n', history: [], state: {} });
+s.writeHandoff('b', 'a', {});
+s.recordEnding({ meta: { id: 'a' } }, 'e1');
+const p = s.buildProgress([{ storyId: 'a' }, { storyId: 'b' }]);
+console.log(JSON.stringify({
+  saves: [...p.saves], seeds: [...p.seeds], found: Object.fromEntries(Object.entries(p.found).map(([k, v]) => [k, [...v]])),
+  activity: Object.keys(p.activity).sort(),
+}));
+""")
+    assert out["saves"] == ["a"]
+    assert out["seeds"] == ["b"]
+    assert out["found"] == {"a": ["e1"], "b": []}
+    assert out["activity"] == ["a", "b"]

@@ -1,3 +1,5 @@
+import { emptyProgress } from "./saga.js";
+
 const STORE_PREFIX = "choices-matter";
 
 function saveKey(storyId) {
@@ -6,6 +8,10 @@ function saveKey(storyId) {
 
 function galleryKey(storyId) {
   return `${STORE_PREFIX}:gallery:${storyId}`;
+}
+
+function handoffKey(storyId) {
+  return `${STORE_PREFIX}:handoff:${storyId}`;
 }
 
 function loadJson(key, fallback) {
@@ -71,6 +77,55 @@ export function recordEnding(story, nodeId) {
   const gallery = loadGallery(story.meta.id);
   gallery.endings_found = Array.from(new Set([...(gallery.endings_found || []), nodeId])).sort();
   storeJson(galleryKey(story.meta.id), gallery);
+}
+
+// Chapter-entry seed: written for the *next* chapter when a chain/transition ending is reached.
+export function loadHandoff(storyId) {
+  const record = loadJson(handoffKey(storyId), null);
+  if (!record || typeof record !== "object" || !record.state || typeof record.state !== "object") {
+    return null;
+  }
+  return record;
+}
+
+export function writeHandoff(targetId, fromId, state) {
+  return storeJson(handoffKey(targetId), {
+    story_id: targetId,
+    from_story: fromId,
+    state,
+    timestamp: new Date().toISOString(),
+  });
+}
+
+export function deleteHandoff(storyId) {
+  removeStoredItem(handoffKey(storyId));
+}
+
+function stamp(value) {
+  return typeof value === "string" ? value : "";
+}
+
+// Saga progress snapshot for the given ChapterInfo list (see saga.js).
+export function buildProgress(infos) {
+  const progress = emptyProgress();
+  for (const info of infos) {
+    const id = info.storyId;
+    const stamps = [];
+    const save = loadSave(id);
+    if (save) {
+      progress.saves.add(id);
+      stamps.push(stamp(save.timestamp));
+    }
+    const handoff = loadHandoff(id);
+    if (handoff) {
+      progress.seeds.add(id);
+      stamps.push(stamp(handoff.timestamp));
+    }
+    const found = loadGallery(id).endings_found;
+    progress.found[id] = new Set(Array.isArray(found) ? found : []);
+    if (stamps.length) progress.activity[id] = stamps.reduce((a, b) => (b > a ? b : a));
+  }
+  return progress;
 }
 
 export function clearAllProgress() {
