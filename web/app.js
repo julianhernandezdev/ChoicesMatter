@@ -2,6 +2,7 @@ import { createRun, currentView, applySets, commitSettingValue, commitTextSettin
 import { loadSave, writeSave, deleteSave, loadGallery, recordEnding, clearAllProgress, buildProgress, loadHandoff, writeHandoff, deleteHandoff } from "./storage.js";
 import { chapterInfoFromStory, chapterLabelText, buildSagaGraph, sagaLayout, cliOrder, parseAuthorParams } from "./saga.js";
 import { applyTheme } from "./theme.js";
+import { ruleHtml } from "./rule.js";
 import { isTypewriterOn, setSessionTw, isTwAnimating, startTypewriter, skipTypewriter, loadTypewriterSettings, saveTypewriterSettings, TYPEWRITER_DEFAULTS, THEME_SETTINGS } from "./typewriter.js";
 
 const app = document.getElementById("app");
@@ -114,19 +115,10 @@ function slugClass(value) {
   return String(value || "").trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "_");
 }
 
-function makeRule(text, width) {
-  if (!text) return '─'.repeat(width);
-  var inner = ' ' + text + ' ';
-  if (inner.length >= width) return inner;
-  var dashes = width - inner.length;
-  var left = Math.floor(dashes / 2);
-  return '─'.repeat(left) + inner + '─'.repeat(dashes - left);
-}
-
 function renderRule(text, colorClass, width) {
   var w = (width !== undefined) ? width : RULE_WIDTH;
   var cls = colorClass ? 'terminal-rule ' + escapeHtml(colorClass) : 'terminal-rule';
-  return '<span class="' + cls + '">' + escapeHtml(makeRule(text, w)) + '</span>';
+  return '<span class="' + cls + '">' + ruleHtml(text, w) + '</span>';
 }
 
 // Relative luminance (WCAG) of a #rgb or #rrggbb colour, or null if it is not one.
@@ -1042,7 +1034,7 @@ function renderGame() {
   setPageTitle(storyTitle(currentRun.entry));
   var node = view.node;
   var sceneRule = currentRun.currentScene ? renderRule(currentRun.currentScene, 'green') : '';
-  var sep = '<span class="terminal-separator">' + '─'.repeat(PANEL_RULE_WIDTH) + '</span>';
+  var sep = '<span class="terminal-separator">' + ruleHtml('', PANEL_RULE_WIDTH) + '</span>';
 
   var cfg = loadTypewriterSettings();
   var beforeInsets = view.insets.before.map(function(inset) {
@@ -1106,7 +1098,7 @@ function renderGame() {
     '<div class="terminal-screen">' +
     sceneRule +
     '<div class="terminal-panel">' +
-    '<span class="terminal-panel-title">' + escapeHtml(makeRule(storyTitle(currentRun.entry), PANEL_RULE_WIDTH)) + '</span>' +
+    '<span class="terminal-panel-title">' + ruleHtml(storyTitle(currentRun.entry), PANEL_RULE_WIDTH) + '</span>' +
     beforeInsets +
     (view.insets.before.length ? sep : '') +
     '<div class="terminal-prose" id="prose-text">' + _assembleHtml(node.text, cfg) + '</div>' +
@@ -1175,13 +1167,13 @@ function renderTransition(view) {
   var cfg = loadTypewriterSettings();
   var node = view.node;
   var sceneRule = currentRun.currentScene ? renderRule(currentRun.currentScene, 'green') : '';
-  var sep = '<span class="terminal-separator">' + '\u2500'.repeat(PANEL_RULE_WIDTH) + '</span>';
+  var sep = '<span class="terminal-separator">' + ruleHtml('', PANEL_RULE_WIDTH) + '</span>';
   app.innerHTML =
     '<div class="terminal-screen">' +
     sceneRule +
     renderTerminalLines([].concat(view.overlays.before, view.overlays.after), 'terminal-overlay', cfg) +
     '<div class="terminal-panel">' +
-    '<span class="terminal-panel-title">' + escapeHtml(makeRule(storyTitle(currentRun.entry), PANEL_RULE_WIDTH)) + '</span>' +
+    '<span class="terminal-panel-title">' + ruleHtml(storyTitle(currentRun.entry), PANEL_RULE_WIDTH) + '</span>' +
     renderTerminalLines(view.insets.before, 'terminal-inset', cfg) +
     (view.insets.before.length ? sep : '') +
     '<div class="terminal-prose" id="prose-text">' + escapeHtml(_assembleText(node.text, cfg)) + '</div>' +
@@ -1255,7 +1247,7 @@ function renderEnding(view) {
     '<div class="terminal-screen">' +
     overlays +
     '<div class="terminal-panel ' + escapeHtml(type) + '">' +
-    '<span class="terminal-ending-label ' + escapeHtml(type) + '">' + escapeHtml(makeRule(type.toUpperCase() + ' ENDING', PANEL_RULE_WIDTH)) + '</span>' +
+    '<span class="terminal-ending-label ' + escapeHtml(type) + '">' + ruleHtml(type.toUpperCase() + ' ENDING', PANEL_RULE_WIDTH) + '</span>' +
     '<div class="terminal-prose ending-prose" id="prose-text">' + _assembleHtml(view.node.text, cfg) + '</div>' + closingHtml +
     '</div>' +
     '<div class="terminal-prompt-line"></div>' +
