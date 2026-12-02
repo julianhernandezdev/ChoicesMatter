@@ -1,5 +1,7 @@
 // Pure logic for the library's curated showcase (web/showcase.json). No DOM, no storage.
 
+import { chapterLabelText } from "./saga.js";
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MAX_ITEMS = 4;
 
@@ -69,4 +71,87 @@ export function resolveShowcase(raw, entries, graph, duplicates) {
     });
   });
   return { items, errors };
+}
+
+// The saga home precedence for a chapter the player can see: save, then seed, then gallery.
+function chapterState(id, progress) {
+  if (progress.saves.has(id)) return "active";
+  if (progress.seeds.has(id)) return "ready";
+  return progress.found[id]?.size ? "finished" : "new";
+}
+
+// One row per saga depth, branches side by side. A chapter the player has not reached carries
+// neither its id nor its name, so neither can end up in the page.
+export function mapRows(graph, saga, progress, debug) {
+  const reached = new Set(graph.reached(saga, progress));
+  const rows = new Map();
+  for (const info of graph.chaptersOf(saga)) {
+    const id = info.storyId;
+    const depth = graph.depth(id) ?? 0;
+    const key = info.chapterLabel || String(depth + 1);
+    const cell = debug || reached.has(id)
+      ? { id, key, label: chapterLabelText(info), state: chapterState(id, progress) }
+      : { id: null, key, label: null, state: "locked" };
+    if (!rows.has(depth)) rows.set(depth, []);
+    rows.get(depth).push(cell);
+  }
+  return [...rows.keys()].sort((a, b) => a - b).map((depth) => rows.get(depth));
+}
+
+// The pane button: the saga home's default chapter, with a verb that says what pressing it does.
+export function sagaButton(graph, saga, progress) {
+  const chapterId = graph.defaultChapter(saga, progress);
+  const state = chapterState(chapterId, progress);
+  const verb = state === "active" ? "Continue" : state === "finished" ? "Replay" : "Start";
+  return { chapterId, text: `${verb}: ${chapterLabelText(graph.chapter(chapterId))}` };
+}
+
+// saves: [{id, timestamp}]. The most recently written one; undated saves rank last.
+export function latestSave(saves) {
+  const stamp = (save) => (typeof save.timestamp === "string" ? save.timestamp : "");
+  let best = null;
+  for (const save of saves) {
+    if (!best || stamp(save) > stamp(best)) best = save;
+  }
+  return best ? best.id : null;
+}
+
+export function isFirstVisit(progress) {
+  return !progress.saves.size && !progress.seeds.size &&
+    Object.values(progress.found).every((found) => !found.size);
+}
+
+// One slot per ending the story has now, found ones first. Ids the story dropped are not counted.
+export function endingSlots(endingIds, foundIds) {
+  const found = new Set(Array.isArray(foundIds) || foundIds instanceof Set ? foundIds : []);
+  const count = endingIds.filter((id) => found.has(id)).length;
+  return endingIds.map((_, index) => index < count);
+}
+
+// The numbered list: featured entries leave the top level, folders keep everything.
+export function splitLibrary(visible, featuredPaths) {
+  const root = [];
+  const folders = {};
+  for (const entry of visible) {
+    if (entry.category) (folders[entry.category] ||= []).push(entry);
+    else if (!featuredPaths.has(entry.path)) root.push(entry);
+  }
+  return { root, folders };
+}
+
+// Library-screen input, already trimmed and lower-cased. Picks take 1..featuredCount and the
+// list's current page follows on from there.
+export function parseLibraryInput(input, featuredCount, pageLength) {
+  if (input === "r") return { type: "resume" };
+  const info = /^i\s*(\d+)$/.exec(input);
+  if (info) {
+    const index = Number(info[1]) - 1;
+    return index >= 0 && index < featuredCount ? { type: "info", index } : null;
+  }
+  if (!/^\d+$/.test(input)) return null;
+  const index = Number(input) - 1;
+  if (index < 0) return null;
+  if (index < featuredCount) return { type: "feature", index };
+  const listIndex = index - featuredCount;
+  return listIndex < pageLength ? { type: "list", index: listIndex } : null;
 }

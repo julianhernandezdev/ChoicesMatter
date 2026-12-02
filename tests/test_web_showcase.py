@@ -101,3 +101,86 @@ const entries = ['a', 'b'].map((id) => ({ path: id + '.json', story: { meta: { i
 console.log(JSON.stringify(resolveShowcase(
   { items: [{ saga: 's', date: '2026-11-23', teaser: 't', notes: 'n' }] }, entries, graph, new Map())));""")
     assert out["items"] == [] and "s" in out["errors"][0] and "problem" in out["errors"][0]
+
+
+# The two-branch example saga, plus a progress builder.
+_SAGA = _LIB.replace("import { resolveShowcase }", """import { emptyProgress } from './web/saga.js';
+import { mapRows, sagaButton, latestSave, isFirstVisit, endingSlots, splitLibrary, parseLibraryInput } from './web/showcase.js';
+import { resolveShowcase }""") + """
+const saga = graph.sagas.get('saga_demo');
+const prog = (o = {}) => ({ ...emptyProgress(), ...o });
+const oneFinished = () => prog({ found: { saga_demo_ch1: new Set(['x']) }, seeds: new Set(['saga_demo_ch2a']) });
+"""
+
+
+def test_map_rows_branch_and_hide_unreached_names() -> None:
+    rows = _json(_SAGA + "console.log(JSON.stringify(mapRows(graph, saga, oneFinished(), false)));")
+    assert [[c["key"] for c in r] for r in rows] == [["1"], ["2A", "2B"], ["3"]]
+    assert [[c["state"] for c in r] for r in rows] == [["finished"], ["ready", "locked"], ["locked"]]
+    assert rows[1][1] == {"id": None, "key": "2B", "label": None, "state": "locked"}
+    assert rows[1][0]["label"] == "2A — Chapter Two: The Far Bank"
+
+
+def test_map_rows_debug_names_everything() -> None:
+    rows = _json(_SAGA + "console.log(JSON.stringify(mapRows(graph, saga, oneFinished(), true)));")
+    assert all(c["label"] and c["id"] for r in rows for c in r)
+    assert [[c["state"] for c in r] for r in rows] == [["finished"], ["ready", "new"], ["new"]]
+
+
+def test_saga_button_verbs() -> None:
+    out = _json(_SAGA + """console.log(JSON.stringify([
+  prog(),
+  prog({ saves: new Set(['saga_demo_ch2a']) }),
+  prog({ seeds: new Set(['saga_demo_ch2a']) }),
+  prog({ found: { saga_demo_ch1: new Set(['x']) } }),
+].map((p) => sagaButton(graph, saga, p))));""")
+    assert [b["text"] for b in out] == [
+        "Start: Chapter One: The Bridge", "Continue: 2A — Chapter Two: The Far Bank",
+        "Start: 2A — Chapter Two: The Far Bank", "Replay: Chapter One: The Bridge"]
+    assert out[1]["chapterId"] == "saga_demo_ch2a"
+
+
+def test_latest_save() -> None:
+    out = _json(_SAGA + """console.log(JSON.stringify([
+  [{ id: 'a', timestamp: '2026-01-01T00:00:00Z' }, { id: 'b' }, { id: 'c', timestamp: '2026-05-01T00:00:00Z' }, { id: 'd', timestamp: 7 }],
+  [],
+  [{ id: 'b' }],
+].map(latestSave)));""")
+    assert out == ["c", None, "b"]
+
+
+def test_first_visit() -> None:
+    out = _json(_SAGA + """console.log(JSON.stringify([
+  prog(), prog({ found: { a: new Set() } }), prog({ saves: new Set(['a']) }),
+  prog({ seeds: new Set(['a']) }), prog({ found: { a: new Set(['x']) } }),
+].map(isFirstVisit)));""")
+    assert out == [True, True, False, False, False]
+
+
+def test_ending_slots_ignore_stale_ids() -> None:
+    out = _json(_SAGA + """console.log(JSON.stringify([
+  endingSlots(['x', 'y', 'z'], ['y', 'gone', 'y']), endingSlots(['x'], null),
+]));""")
+    assert out == [[True, False, False], [False]]
+
+
+def test_split_library_removes_featured_from_top_level_only() -> None:
+    out = _json(_SAGA + """const split = splitLibrary(
+  [{ path: 'a' }, { path: 'b' }, { path: 'c', category: 'horror' }], new Set(['a', 'c']));
+console.log(JSON.stringify({ root: split.root.map((e) => e.path),
+  folders: Object.fromEntries(Object.entries(split.folders).map(([k, v]) => [k, v.map((e) => e.path)])) }));""")
+    assert out == {"root": ["b"], "folders": {"horror": ["c"]}}
+
+
+def test_parse_library_input() -> None:
+    out = _json(_SAGA + """console.log(JSON.stringify(
+  ['r', '1', '4', '5', '9', '10', '0', 'i1', 'i 4', 'i0', 'i5', '12abc', 'x', '']
+    .map((s) => parseLibraryInput(s, 4, 5))));""")
+    assert out == [{"type": "resume"}, {"type": "feature", "index": 0}, {"type": "feature", "index": 3},
+                   {"type": "list", "index": 0}, {"type": "list", "index": 4}, None, None,
+                   {"type": "info", "index": 0}, {"type": "info", "index": 3}, None, None, None, None, None]
+
+
+def test_parse_library_input_without_showcase() -> None:
+    out = _json(_SAGA + "console.log(JSON.stringify(['1', 'i1'].map((s) => parseLibraryInput(s, 0, 5))));")
+    assert out == [{"type": "list", "index": 0}, None]
