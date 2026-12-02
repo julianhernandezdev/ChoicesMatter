@@ -263,3 +263,10 @@ def test_app_js_has_author_tools() -> None:
     assert "authorTools" in app
     assert "Author tools:" in app
     assert "authorTools.seed" in app and "authorTools.debug" in app
+
+
+def test_settle_ending_ignores_chain_fields_outside_sagas() -> None:
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    start = app.index("function settleEnding(")
+    body = app[start:app.index("\nfunction ", start + 10)]
+    assert "sagaGraph.chapter(" in body

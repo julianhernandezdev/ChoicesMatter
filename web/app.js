@@ -1058,7 +1058,7 @@ function settleEnding(view) {
   var node = view.node;
   recordEnding(story, currentRun.nodeId);
   deleteSave(story.meta.id);
-  var kind = sagaGraph ? endingKind(node, sagaGraph.knownIds) : 'plain';
+  var kind = sagaGraph && sagaGraph.chapter(story.meta.id) ? endingKind(node, sagaGraph.knownIds) : 'plain';
   if (kind === 'chain' || kind === 'transition') {
     writeHandoff(node.next_story, story.meta.id, buildSeed(node, currentRun.state));
   }
