@@ -270,3 +270,23 @@ def test_settle_ending_ignores_chain_fields_outside_sagas() -> None:
     start = app.index("function settleEnding(")
     body = app[start:app.index("\nfunction ", start + 10)]
     assert "sagaGraph.chapter(" in body
+
+
+def test_slice1_review_minors() -> None:
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    start = app.index("function renderTransition(")
+    assert app[start:].split("\n", 2)[1].strip() == "if (isAccessibleMode()) { renderAccessibleTransition(view); return; }"
+    assert "function leaveLabel(" in app and "leaveLabel(" in app.split("function leaveLabel(", 1)[1]
+    assert "function readerInsetHtml(" in app
+    click = app.split("action === 'chain-continue'", 1)[1][:200]
+    assert "isTwAnimating()" in click
+    mobile = app.split("mobileCapture.addEventListener('keydown'", 1)[1][:300]
+    assert "isTwAnimating()" in mobile
+    claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+    web_line = next(l for l in claude.splitlines() if l.startswith("/web "))
+    assert "saga.js" in web_line
+    for name in ("renderAccessibleSagaHome", "renderAccessibleReplayConfirm",
+                 "renderAccessibleTransition", "renderAccessibleErrorScreen"):
+        assert f"`{name}()`" in claude, name
+    css = (ROOT / "web" / "style.css").read_text(encoding="utf-8")
+    assert ".r-page-hint" in css and ".saga-more" in css

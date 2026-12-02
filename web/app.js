@@ -486,6 +486,11 @@ function renderSagaHome(sagaId) {
   updatePrompt();
 }
 
+// Wording for leaving a run: a saga run returns to its chapter menu, otherwise the library.
+function leaveLabel() {
+  return homeSagaId ? 'Menu' : 'library';
+}
+
 function renderAccessibleSagaHome(sagaId) {
   document.body.classList.add('reader-mode');
   pendingInput = '';
@@ -711,7 +716,7 @@ function promptPrefix() {
   if (currentScreen === 'warning')        return 'Proceed? (<span class="key-fwd">Y</span> continue &middot; <span class="key-back">N</span> back): ';
   if (currentScreen === 'transition')     return 'Press <span class="key-fwd">Enter</span> to continue: ';
   if (currentScreen === 'ending' && endingNow && endingNow.kind === 'chain') return 'Next? (<span class="key-fwd">C</span> continue &middot; <span class="key-back">A</span> play again &middot; <span class="key-back">M</span> menu): ';
-  if (currentScreen === 'ending')         return 'Play again? (<span class="key-fwd">Y</span> yes &middot; <span class="key-back">N</span> library): ';
+  if (currentScreen === 'ending')         return 'Play again? (<span class="key-fwd">Y</span> yes &middot; <span class="key-back">N</span> ' + leaveLabel() + '): ';
   if (currentScreen === 'settings-speed') return speedCustomEdit ? 'Enter ms (5&ndash;200): ' : '&gt; ';
   if (currentScreen === 'settings-section') return '&gt; ';
   if (currentScreen === 'settings-section-reset') return '&gt; ';
@@ -1091,6 +1096,7 @@ function renderTerminalLines(items, cls, cfg) {
 
 // chapter_transition: a normal story panel, then one keypress instead of the ending screen.
 function renderTransition(view) {
+  if (isAccessibleMode()) { renderAccessibleTransition(view); return; }
   document.body.classList.remove('reader-mode');
   pendingInput = '';
   currentScreen = 'transition';
@@ -1119,6 +1125,17 @@ function renderTransition(view) {
   if (isTypewriterOn()) startTypewriter(document.getElementById('prose-text'), node.text);
 }
 
+var INSET_KIND_LABELS = { system: 'Artifact', memory: 'Memory', echo: 'Echo' };
+
+function readerInsetHtml(it) {
+  var kindLabel = INSET_KIND_LABELS[it.style] || 'Note';
+  var cleanText = _assembleText(it.text, { corruption: { enabled: false } });
+  return '<p class="r-inset" role="note" aria-label="' + escapeHtml(kindLabel + ': ' + cleanText) + '">' +
+    '<span class="r-inset-kind" aria-hidden="true">' + escapeHtml(kindLabel) + '</span>' +
+    '<span>' + escapeHtml(cleanText) + '</span>' +
+    '</p>';
+}
+
 function renderAccessibleTransition(view) {
   document.body.classList.add('reader-mode');
   pendingInput = '';
@@ -1134,9 +1151,9 @@ function renderAccessibleTransition(view) {
     scene +
     [].concat(view.overlays.before, view.overlays.after).map(function(o) { return para(o, 'r-overlay'); }).join('') +
     '<article class="r-panel" aria-label="End of chapter">' +
-    view.insets.before.map(function(i) { return para(i, 'r-inset'); }).join('') +
+    (view.insets.before.length ? '<aside class="r-insets" aria-label="Notes">' + view.insets.before.map(readerInsetHtml).join('') + '</aside>' : '') +
     '<p class="r-prose">' + escapeHtml(_assembleText(view.node.text, clean)) + '</p>' +
-    view.insets.after.map(function(i) { return para(i, 'r-inset'); }).join('') +
+    (view.insets.after.length ? '<aside class="r-insets" aria-label="Notes">' + view.insets.after.map(readerInsetHtml).join('') + '</aside>' : '') +
     '</article>' +
     '<div class="r-nav"><button class="r-btn primary r-continue-btn">Continue</button></div>' +
     '</main>';
@@ -1578,17 +1595,9 @@ function renderAccessibleGame() {
       escapeHtml(currentRun.currentScene) + '</p>'
     : '';
 
-  var insetKindMap = { system: 'Artifact', memory: 'Memory', echo: 'Echo' };
   var overlayKindMap = { echo: 'Echo', whisper: 'Whisper', memory: 'Memory', warning: 'Warning' };
 
-  function renderInset(it) {
-    var kindLabel = insetKindMap[it.style] || 'Note';
-    var cleanText = _assembleText(it.text, { corruption: { enabled: false } });
-    return '<p class="r-inset" role="note" aria-label="' + escapeHtml(kindLabel + ': ' + cleanText) + '">' +
-      '<span class="r-inset-kind" aria-hidden="true">' + escapeHtml(kindLabel) + '</span>' +
-      '<span>' + escapeHtml(cleanText) + '</span>' +
-      '</p>';
-  }
+  var renderInset = readerInsetHtml;
 
   function renderOverlay(o) {
     var kindLabel = overlayKindMap[o.style] || 'Note';
@@ -1725,7 +1734,7 @@ function renderAccessibleEnding(view) {
     '<div class="r-nav">' +
     (kind === 'chain' ? '<button class="r-btn primary r-continue-btn">Continue</button>' : '') +
     '<button class="r-btn' + (kind === 'chain' ? '' : ' primary') + ' r-play-again-btn">Play again</button>' +
-    '<button class="r-btn r-library-btn">Return to library</button>' +
+    '<button class="r-btn r-library-btn">' + (homeSagaId ? 'Menu' : 'Return to library') + '</button>' +
     '</div>' +
     '</main>';
 
@@ -2367,6 +2376,8 @@ app.addEventListener('click', function(event) {
   if (action === 'open-folder') {
     renderFolder(button.dataset.folder);
   } else if (action === 'chain-continue') {
+    if (isTwAnimating()) { skipTypewriter(); return; }
+    pendingInput = '';
     continueChain();
   } else if (action === 'saga-chapter') {
     startChapter(sagaHome.listed[Number(button.dataset.index)]);
@@ -2665,6 +2676,8 @@ mobileCapture.addEventListener('keydown', function(e) {
   if (currentScreen === 'transition') {
     e.preventDefault();
     mobileCapture.value = '';
+    if (isTwAnimating()) { skipTypewriter(); return; }
+    pendingInput = '';
     continueChain();
     return;
   }

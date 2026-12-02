@@ -593,3 +593,5 @@ body.reader-mode {
 .reader-screen .r-badge.error { background: var(--r-neutral-bg); color: #b00020; }
 .author-error { color: var(--red); margin-bottom: 1ch; }
 .reader-screen .r-author-error { color: #b00020; font-weight: 600; margin: 0 0 12px; }
+.reader-screen .r-page-hint { color: var(--r-ink-muted); font-size: 0.9em; margin: 8px 0 0; }
+.saga-more { margin-top: 1ch; }

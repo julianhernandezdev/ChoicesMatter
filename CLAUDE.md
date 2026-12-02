@@ -31,7 +31,7 @@ python main.py --debug --seed trust=3,key_taken=true   # author testing: list ev
 
 ```
 /src                 Python CLI engine package (imported as src.X from main.py and tests/)
-/web                 Browser-based web player — app.js (rendering/UI), engine.js (pure game logic), typewriter.js, storage.js, style.css
+/web                 Browser-based web player — app.js (rendering/UI), engine.js (pure game logic), typewriter.js, storage.js, saga.js (pure saga graph port), style.css
 /stories             Story JSON files — auto-discovered at startup; organized into subfolders:
                        horror/
                        sagas/            (24_saga_*: the four-chapter example saga; 25_census_*: the five-chapter Census saga — playable in the CLI and the web player)
@@ -398,7 +398,7 @@ Each accessible renderer adds `document.body.classList.add('reader-mode')`. Each
 
 Naming convention: `render<ScreenName>()` = terminal renderer, `renderAccessible<ScreenName>()` = accessible renderer.
 
-The eight accessible renderers (all in `web/app.js`):
+The accessible renderers (all in `web/app.js`):
 
 - `renderAccessiblePicker()`
 - `renderAccessibleFolder()`
@@ -408,6 +408,10 @@ The eight accessible renderers (all in `web/app.js`):
 - `renderAccessibleEnding()`
 - `renderAccessibleSettings()`
 - `renderAccessibleSpeedPresets()`
+- `renderAccessibleSagaHome()`
+- `renderAccessibleReplayConfirm()`
+- `renderAccessibleTransition()`
+- `renderAccessibleErrorScreen()`
 
 ### Focus management rule
 

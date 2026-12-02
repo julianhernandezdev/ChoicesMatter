@@ -65,6 +65,8 @@ def _header_and_library_time(story: dict) -> dict:
         _function(app, "nodeList"),
         _function(app, "estimateTime"),
         _function(app, "storyTitle"),
+        "var INSET_KIND_LABELS = {};",
+        _function(app, "readerInsetHtml"),
         _function(app, "renderAccessibleGame"),
         "var story = " + json.dumps(story) + ";",
         "var currentRun = createRun({ path: 'stories/test.json', story: story });",
