@@ -784,7 +784,6 @@ function promptPrefix() {
   if (currentScreen === 'game')           return 'Your choice (or <span class="key-back">Q</span> to menu): ';
   if (currentScreen === 'resume')         return 'Continue? (<span class="key-fwd">C</span> continue &middot; <span class="key-back">N</span> new game): ';
   if (currentScreen === 'warning')        return 'Proceed? (<span class="key-fwd">Y</span> continue &middot; <span class="key-back">N</span> back): ';
-  if (currentScreen === 'transition')     return 'Press <span class="key-fwd">Enter</span> to continue: ';
   if (currentScreen === 'ending' && endingNow && endingNow.kind === 'chain') return 'Next? (<span class="key-fwd">C</span> continue &middot; <span class="key-back">A</span> play again &middot; <span class="key-back">M</span> menu): ';
   if (currentScreen === 'ending')         return 'Play again? (<span class="key-fwd">Y</span> yes &middot; <span class="key-back">N</span> ' + leaveLabel() + '): ';
   if (currentScreen === 'settings-speed') return speedCustomEdit ? 'Enter ms (5&ndash;200): ' : '&gt; ';
@@ -1188,7 +1187,8 @@ function renderTransition(view) {
     (view.insets.after.length ? sep : '') +
     renderTerminalLines(view.insets.after, 'terminal-inset', cfg) +
     '</div>' +
-    '<div class="terminal-choice" data-action="chain-continue"><span class="choice-label">Press any key to continue</span></div>' +
+    // Single instruction: this tappable row (CLI wording); the prompt line stays a bare '> '. Any key also continues.
+    '<div class="terminal-choice" data-action="chain-continue"><span class="choice-label">Press <span class="key-fwd">Enter</span> to continue</span></div>' +
     '<div class="terminal-prompt-line"></div>' +
     '<button class="mobile-keyboard-btn" data-action="show-keyboard" aria-label="Open keyboard">\u2328 Tap to type</button>' +
     '</div>';
