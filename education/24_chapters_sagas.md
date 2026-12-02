@@ -58,6 +58,10 @@ If you export `visited_bridge`, the next chapter must not have its own node call
 - Content warnings, if a chapter declares any, are shown every time a chapter launches, including when it is chained into.
 - Restarting a chapter that has later chapters in progress prints `Restarting this chapter will erase your progress in: <titles>.` and asks `Continue? [Y/N]`, then erases that later progress. Ending galleries are never touched.
 
+## In the browser
+
+The web player runs sagas with the same rules: a saga appears as one `[SAGA]` row, its home screen lists the chapters you have reached, and a chaining ending offers Continue / Play again / Menu (a `chapter_transition` ending just waits for a keypress). Progress lives in the browser's localStorage, including the chapter-entry seed. Reader mode has the same screens. The author tools for testing a late chapter (`--debug`, `--seed`) are CLI-only for now.
+
 ## Testing a late chapter
 
 `python main.py --debug --seed trust=2` lists every chapter of the saga on the saga home screen, including ones you have not reached. A chapter with no seed starts cold; `--seed` supplies the flags an earlier chapter would have exported (values `true`/`false`, integers, or text). `--seed` requires `--debug`, applies to cold starts only, and is never saved.
