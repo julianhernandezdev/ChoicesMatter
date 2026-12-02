@@ -1,4 +1,5 @@
 import { createRun, currentView, applySets, commitSettingValue, commitTextSetting, corruptionCount, resolvePlayerName, BUILTIN_PLAYER_NAME } from "./engine.js";
+import { applyTheme } from "./theme.js";
 import { loadSave, writeSave, deleteSave, loadGallery, recordEnding, clearAllProgress } from "./storage.js";
 import { isTypewriterOn, setSessionTw, isTwAnimating, startTypewriter, skipTypewriter, loadTypewriterSettings, saveTypewriterSettings, TYPEWRITER_DEFAULTS } from "./typewriter.js";
 
@@ -18,6 +19,14 @@ var COLOR_MAP = {
   bright_cyan: 'var(--cyan)', bright_magenta: 'var(--magenta)', bright_blue: 'var(--blue)',
   bright_white: 'var(--bright)',
 };
+
+// --- Theme ---
+
+// Every renderer calls this first: reader renderers with true, terminal renderers with false.
+// The non-reader theme is terminal until the Theme setting lands.
+function useReaderTheme(on) {
+  applyTheme(on ? 'reader' : 'terminal');
+}
 
 // --- Screen state ---
 
@@ -407,7 +416,7 @@ function renderPickerEntry(entry, num) {
 
 function renderPicker() {
   if (isAccessibleMode()) { renderAccessiblePicker(); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'library';
   setPageTitle();
@@ -473,7 +482,7 @@ function renderPicker() {
 
 function renderFolder(folderName) {
   if (isAccessibleMode()) { renderAccessibleFolder(folderName); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'folder';
   setPageTitle(folderName);
@@ -502,7 +511,7 @@ function renderFolder(folderName) {
 
 function renderResume(entry, skipWarnings) {
   if (isAccessibleMode()) { renderAccessibleResume(entry, skipWarnings); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'resume';
   setPageTitle(storyTitle(entry));
@@ -519,7 +528,7 @@ function renderResume(entry, skipWarnings) {
 
 function renderWarnings(entry, resume) {
   if (isAccessibleMode()) { renderAccessibleWarnings(entry, resume); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'warning';
   setPageTitle(storyTitle(entry));
@@ -552,7 +561,7 @@ function textSettingDisplay(val) {
 
 function renderNamePrompt() {
   if (isAccessibleMode()) { renderAccessibleNamePrompt(); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'name-prompt';
   setPageTitle('Protagonist');
@@ -571,7 +580,7 @@ function renderNamePrompt() {
 }
 
 function renderAccessibleNamePrompt() {
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   currentScreen = 'name-prompt';
   setPageTitle('Protagonist');
   var meta = namePromptEntry.story.meta;
@@ -606,7 +615,7 @@ function renderAccessibleNamePrompt() {
 
 function renderGame() {
   if (isAccessibleMode()) { renderAccessibleGame(); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   if (!currentRun) { renderLibrary(); return; }
   var view = currentView(currentRun);
@@ -701,7 +710,7 @@ function renderGame() {
 
 function renderEnding(view) {
   if (isAccessibleMode()) { renderAccessibleEnding(view); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'ending';
   setPageTitle(storyTitle(currentRun.entry), 'Ending');
@@ -738,7 +747,7 @@ function renderSettings() {
   var feedbackToShow = resetFeedback;
   resetFeedback = '';
   if (isAccessibleMode()) { renderAccessibleSettings(feedbackToShow); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'settings';
   setPageTitle('Settings');
@@ -795,7 +804,7 @@ function renderSettings() {
     '<div class="terminal-list">' + rows + '</div>' +
     '<div class="terminal-footer">' +
     '<div class="footer-hint">Enter a number to edit &middot; <span class="key-fwd">S</span> save &middot; <span class="key-back">X</span> discard &middot; <span class="key-fwd">R</span> reset. Press Enter to confirm.' +
-    (feedbackToShow ? '<div class="reset-feedback" style="color:#6af;margin-top:4px">✓ ' + escapeHtml(feedbackToShow) + '</div>' : '') + '</div>' +
+    (feedbackToShow ? '<div class="reset-feedback">✓ ' + escapeHtml(feedbackToShow) + '</div>' : '') + '</div>' +
     '<div class="terminal-prompt-line"></div>' +
     '<button class="mobile-keyboard-btn" data-action="show-keyboard" aria-label="Open keyboard">⌨ Tap to type</button>' +
     '</div></div>';
@@ -804,7 +813,7 @@ function renderSettings() {
 
 function renderSpeedPresets() {
   if (isAccessibleMode()) { renderAccessibleSpeedPresets(); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'settings-speed';
   setPageTitle('Settings');
@@ -850,7 +859,7 @@ function renderSpeedPresets() {
 function renderAccessiblePicker() {
   pendingInput = '';
   currentScreen = 'library';
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   setPageTitle();
 
   var folders = {};
@@ -972,7 +981,7 @@ function renderAccessibleFolder(folderName) {
   currentScreen = 'folder';
   if (folderName !== currentFolder) currentPage = 0;
   currentFolder = folderName;
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   setPageTitle(folderName);
 
   var folderEntries = library.filter(function(e) { return e.category === folderName; });
@@ -1039,7 +1048,7 @@ function renderAccessibleResume(entry, skipWarnings) {
   currentScreen = 'resume';
   resumeEntry = entry;
   resumeSkipWarnings = skipWarnings;
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   setPageTitle(storyTitle(entry));
 
   var save = loadSave(entry.story.meta.id);
@@ -1082,7 +1091,7 @@ function renderAccessibleWarnings(entry, resume) {
   currentScreen = 'warning';
   warningEntry = entry;
   warningResume = resume;
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   setPageTitle(storyTitle(entry));
 
   var warnings = entry.story.meta.warnings || [];
@@ -1118,7 +1127,7 @@ function renderAccessibleGame() {
 
   pendingInput = '';
   currentScreen = 'game';
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   setPageTitle(storyTitle(currentRun.entry));
 
   var node = view.node;
@@ -1252,7 +1261,7 @@ function renderAccessibleGame() {
 function renderAccessibleEnding(view) {
   pendingInput = '';
   currentScreen = 'ending';
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
 
   recordEnding(currentRun.story, currentRun.nodeId);
   deleteSave(currentRun.story.meta.id);
@@ -1291,7 +1300,7 @@ function renderAccessibleSettings(feedback) {
   sectionDraftSnapshot = null;
   pendingInput = '';
   currentScreen = 'settings';
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   setPageTitle('Settings');
 
   if (!settingsDraft) {
@@ -1345,7 +1354,7 @@ function renderAccessibleSettings(feedback) {
   app.innerHTML =
     '<main class="reader-screen">' +
     '<h1 class="r-page-title">Settings</h1>' +
-    (feedback ? '<p class="r-reset-feedback" role="status" style="color:#6af">&#10003; ' + escapeHtml(feedback) + '</p>' : '') +
+    (feedback ? '<p class="r-reset-feedback" role="status">&#10003; ' + escapeHtml(feedback) + '</p>' : '') +
     '<p class="r-page-sub">Press Enter on a row to edit its value.</p>' +
     '<div class="r-settings" role="list" aria-label="Settings">' + rowsHtml + '</div>' +
     '<div class="r-nav">' +
@@ -1375,7 +1384,7 @@ function renderAccessibleSettings(feedback) {
 function renderAccessibleSpeedPresets() {
   pendingInput = '';
   currentScreen = 'settings-speed';
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   speedCustomEdit = false;
   setPageTitle('Settings');
 
@@ -1414,7 +1423,7 @@ function renderAccessibleSpeedPresets() {
 function renderAccessibleSectionSubscreen(section) {
   pendingInput = '';
   currentScreen = 'settings-section';
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   setPageTitle('Settings – ' + section.label);
 
   if (currentSectionScreen !== section) {
@@ -1488,7 +1497,7 @@ function renderAccessibleSectionSubscreen(section) {
 
 function renderSectionSubscreen(section) {
   if (isAccessibleMode()) { renderAccessibleSectionSubscreen(section); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'settings-section';
   sectionEditRow = null;
@@ -1548,7 +1557,7 @@ function renderSectionSubscreen(section) {
 
 function renderSectionResetConfirm() {
   if (!currentSectionScreen) return;
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'settings-section-reset';
   setPageTitle('Settings – ' + currentSectionScreen.label);
@@ -1569,7 +1578,7 @@ function renderSectionResetConfirm() {
 
 function renderResetSelector() {
   if (isAccessibleMode()) { renderAccessibleResetSelector(); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'settings-reset';
   resetChecked = {};
@@ -1605,7 +1614,7 @@ function renderAccessibleResetSelector() {
   pendingInput = '';
   currentScreen = 'settings-reset';
   resetChecked = {};
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   setPageTitle('Settings – Reset to Defaults');
 
   var resettable = SETTINGS_SECTIONS.filter(function(s) { return !s.preserveOnGlobalReset; });

@@ -113,3 +113,66 @@ def test_missing_role_in_one_theme_is_rejected() -> None:
 
 def test_check_mode_reports_clean_tree() -> None:
     assert bt.main(["--check"]) == 0
+
+
+# --- Token parity: the hand-written web files use only generated tokens ----------------
+
+_WEB = bt.ROOT / "web"
+
+
+def _style_css() -> str:
+    return (_WEB / "style.css").read_text(encoding="utf-8")
+
+
+def test_style_css_has_no_hardcoded_colours() -> None:
+    css = _style_css()
+    assert not re.findall(r"#[0-9a-fA-F]{3,8}\b", css), "use a --cm-color-* token instead of hex"
+    assert not re.findall(r"\b(?:rgb|rgba|hsl|hsla)\(", css), "use a --cm-* token instead of a colour function"
+
+
+def test_style_css_uses_only_cm_vars_every_theme_defines() -> None:
+    used = set(re.findall(r"var\((--[a-z0-9-]+)", _style_css()))
+    assert all(v.startswith("--cm-") for v in used), sorted(v for v in used if not v.startswith("--cm-"))
+    for theme in TOKENS["themes"]:
+        missing = used - set(bt.css_var_names(TOKENS, theme))
+        assert not missing, f"{theme}.css does not define {sorted(missing)}"
+
+
+def test_app_js_injects_no_hardcoded_colours() -> None:
+    app = (_WEB / "app.js").read_text(encoding="utf-8")
+    # Story-authored hex reaches the page through resolveColor; nothing else may inline a colour.
+    assert not re.findall(r"color:\s*#[0-9a-fA-F]{3,6}", app)
+
+
+def test_index_links_fonts_and_every_theme_with_only_terminal_live() -> None:
+    index = (bt.ROOT / "index.html").read_text(encoding="utf-8")
+    assert 'href="web/fonts/fonts.css"' in index
+    for theme, t in TOKENS["themes"].items():
+        tag = re.search(rf'<link[^>]*href="web/themes/{t["file"]}"[^>]*>', index)
+        assert tag, f"index.html does not link {t['file']}"
+        assert f'data-theme-sheet="{theme}"' in tag.group(0)
+        # Inactive sheets are still downloaded (media), unlike `disabled` ones.
+        assert "disabled" not in tag.group(0)
+        assert ('media="not all"' in tag.group(0)) == (theme != "terminal")
+    assert index.index("web/themes/") < index.index("web/style.css"), "theme tokens must load before style.css"
+
+
+def test_web_loads_no_third_party_fonts() -> None:
+    for path in [bt.ROOT / "index.html", *_WEB.glob("*.css"), *_WEB.glob("fonts/*.css")]:
+        assert "googleapis" not in path.read_text(encoding="utf-8"), path.name
+
+
+def test_self_hosted_font_files_exist_with_licences() -> None:
+    fonts = (_WEB / "fonts" / "fonts.css").read_text(encoding="utf-8")
+    files = re.findall(r"url\('([^']+)'\)", fonts)
+    assert len(files) == 8
+    for name in files:
+        assert (_WEB / "fonts" / name).is_file(), name
+    for licence in ("LICENSE-ibm-plex-mono.txt", "LICENSE-newsreader.txt"):
+        assert "Open Font License" in (_WEB / "fonts" / licence).read_text(encoding="utf-8")
+
+
+def test_theme_loader_switches_by_media_not_disabled() -> None:
+    js = (_WEB / "theme.js").read_text(encoding="utf-8")
+    assert "export function applyTheme(" in js
+    assert ".media =" in js and ".disabled" not in js

@@ -43,6 +43,7 @@ def _reader_settings_rows() -> list[dict]:
         "var app = { innerHTML: '', querySelectorAll: function() { return []; },",
         "  querySelector: function() { return { addEventListener: function() {}, focus: function() {} }; } };",
         "var document = { body: { classList: { add: function() {} } } };",
+        "function useReaderTheme() {}",
         "var currentSectionScreen, sectionDraftSnapshot, pendingInput, currentScreen, settingsEditRow;",
         "var settingsDraft = null;",
         "function setPageTitle() {}",

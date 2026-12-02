@@ -7,6 +7,11 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📖</text></svg>">
     <meta name="description" content="Play Choices Matter in your browser.">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none';">
+    <link rel="stylesheet" href="web/fonts/fonts.css">
+    <!-- One theme sheet applies at a time; web/theme.js switches them via media. -->
+    <link rel="stylesheet" href="web/themes/terminal.css" data-theme-sheet="terminal">
+    <link rel="stylesheet" href="web/themes/reader.css" data-theme-sheet="reader" media="not all">
+    <link rel="stylesheet" href="web/themes/crt.css" data-theme-sheet="crt" media="not all">
     <link rel="stylesheet" href="web/style.css">
     <script type="module" src="web/app.js"></script>
   </head>

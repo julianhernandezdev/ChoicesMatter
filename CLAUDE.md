@@ -33,7 +33,9 @@ python main.py --debug --seed trust=3,key_taken=true   # author testing: list ev
 /src                 Python CLI engine package (imported as src.X from main.py and tests/)
 /web                 Browser-based web player — app.js (rendering/UI), engine.js (pure game logic), typewriter.js, storage.js, style.css
                        tokens.json        design tokens, source of truth for theme colours, type, spacing, components
-                       themes/            GENERATED from tokens.json: terminal.css, reader.css, crt.css, tokens.html (not yet linked from index.html)
+                       themes/            GENERATED from tokens.json: terminal.css, reader.css, crt.css, tokens.html
+                       theme.js           applyTheme(theme, phosphor): makes one theme sheet live (media toggle, not disabled)
+                       fonts/             self-hosted WOFF2 (Plex Mono, Newsreader; OFL) + fonts.css; the CSP allows fonts from 'self' only
 /godot/themes        GENERATED Godot Theme stubs (cm_*.tres) from web/tokens.json; EXPERIMENTAL until the v1.0 signal API
 /stories             Story JSON files — auto-discovered at startup; organized into subfolders:
                        horror/
@@ -392,12 +394,12 @@ One line at the top of each terminal renderer:
 ```js
 function renderGame() {
   if (isAccessibleMode()) { renderAccessibleGame(); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   // ... existing terminal code
 }
 ```
 
-Each accessible renderer adds `document.body.classList.add('reader-mode')`. Each terminal renderer removes it.
+Each accessible renderer calls `useReaderTheme(true)`; each terminal renderer calls `useReaderTheme(false)`. That makes `web/themes/reader.css` (or the terminal theme) the live stylesheet via `applyTheme` in `web/theme.js` and sets `data-theme` on `<html>`. `web/style.css` uses only `--cm-*` variables, so a theme never needs its own rules there; `tests/test_design_tokens.py` rejects hex or colour functions in `style.css`.
 
 Naming convention: `render<ScreenName>()` = terminal renderer, `renderAccessible<ScreenName>()` = accessible renderer.
 
