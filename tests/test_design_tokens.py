@@ -176,3 +176,19 @@ def test_theme_loader_switches_by_media_not_disabled() -> None:
     js = (_WEB / "theme.js").read_text(encoding="utf-8")
     assert "export function applyTheme(" in js
     assert ".media =" in js and ".disabled" not in js
+
+
+def test_style_css_sizes_and_spacing_come_from_tokens() -> None:
+    css = _style_css()
+    for value in re.findall(r"font-size:\s*([^;}]+)", css):
+        value = value.strip()
+        assert value.startswith("var(--cm-size-") or value.startswith("clamp("), f"font-size: {value}"
+    for prop, value in re.findall(r"\b((?:margin|padding)(?:-[a-z]+)?|gap|row-gap|column-gap):\s*([^;}]+)", css):
+        for part in value.split():
+            assert part in {"0", "auto"} or part.startswith(("var(--cm-space-", "calc(")), f"{prop}: {value}"
+
+
+def test_mobile_column_clamp_is_on_root_so_rem_tokens_follow_it() -> None:
+    css = _style_css()
+    assert ':root:not([data-theme="reader"]) { font-size: clamp(' in css
+    assert "body { font-size: clamp(" not in css
