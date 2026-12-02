@@ -1,5 +1,6 @@
-import { createRun, currentView, applySets, commitSettingValue, commitTextSetting, corruptionCount, resolvePlayerName, BUILTIN_PLAYER_NAME } from "./engine.js";
-import { loadSave, writeSave, deleteSave, loadGallery, recordEnding, clearAllProgress } from "./storage.js";
+import { createRun, currentView, applySets, commitSettingValue, commitTextSetting, corruptionCount, resolvePlayerName, BUILTIN_PLAYER_NAME, endingKind, buildSeed, CLOSING_LINES } from "./engine.js";
+import { loadSave, writeSave, deleteSave, loadGallery, recordEnding, clearAllProgress, buildProgress, loadHandoff, writeHandoff, deleteHandoff } from "./storage.js";
+import { chapterInfoFromStory, chapterLabelText, buildSagaGraph, sagaLayout } from "./saga.js";
 import { isTypewriterOn, setSessionTw, isTwAnimating, startTypewriter, skipTypewriter, loadTypewriterSettings, saveTypewriterSettings, TYPEWRITER_DEFAULTS } from "./typewriter.js";
 
 const app = document.getElementById("app");
@@ -42,10 +43,17 @@ var sectionEditRow = null;
 var speedPresetsReturn = null;
 var resetChecked = {};
 var resetFeedback = '';
+var endingNow = null; // {kind, node} for the ending currently on screen
+var replayEntry = null;
+var replayConfirmedPath = null; // chapter whose replay-confirm the player already accepted
+var homeSagaId = null; // saga whose home screen the player is inside (null in the plain library)
+var sagaHome = { sagaId: null, listed: [], defaultIndex: 1 };
 
 // --- App state ---
 
 let library = [];
+let sagaGraph = null;
+let sagaLayoutInfo = { anchors: new Map(), hidden: new Set() };
 let currentRun = null;
 let lastSaved = "";
 
@@ -227,6 +235,249 @@ function findEntry(path) {
   return library.find((entry) => entry.path === path);
 }
 
+// --- Saga library helpers ---
+
+// Library entries minus saga chapters folded into a saga row.
+function visibleLibrary() {
+  return library.filter(function(e) { return !sagaLayoutInfo.hidden.has(e.path); });
+}
+
+function menuEntryFor(entry) {
+  var saga = sagaLayoutInfo.anchors.get(entry.path);
+  return saga ? { type: 'saga', entry: entry, saga: saga } : { type: 'story', entry: entry };
+}
+
+function sagaSummary(saga) {
+  var progress = buildProgress(sagaGraph.chaptersOf(saga));
+  var stats = sagaGraph.stats(saga, progress);
+  return {
+    title: saga.title,
+    resume: saga.chapters.some(function(id) { return progress.saves.has(id); }),
+    complete: sagaGraph.isComplete(saga, progress),
+    moreComing: saga.hasDangling,
+    chaptersReached: stats.chaptersReached,
+    chaptersTotal: stats.chaptersTotal,
+    endingsFound: stats.endingsFound,
+    endingsTotal: stats.endingsTotal,
+  };
+}
+
+function sagaMetaLine(s) {
+  return s.chaptersReached + '/' + s.chaptersTotal + ' chapters \xB7 ' + s.endingsFound + '/' + s.endingsTotal + ' endings';
+}
+
+function renderSagaEntry(me, num) {
+  var s = sagaSummary(me.saga);
+  var byline = storyByline(me.entry.story);
+  var badges = ' <span class="badge-saga">[SAGA]</span>' +
+    (s.resume ? ' <span class="badge-resume">\u25CF RESUME</span>' : '') +
+    (s.complete ? ' <span class="badge-complete">\u2713 Complete</span>' : '') +
+    (s.moreComing ? ' <span class="badge-more">\xB7 more chapters coming</span>' : '');
+  return '<div class="terminal-list-item" data-action="open-saga" data-saga="' + escapeHtml(me.saga.sagaId) + '">' +
+    '<span class="item-num">' + num + '.</span>' +
+    '<div><div class="item-name">' + escapeHtml(s.title) + badges + '</div>' +
+    (byline ? '<div class="item-meta">' + escapeHtml(byline) + '</div>' : '') +
+    '<div class="item-meta">' + sagaMetaLine(s) + '</div></div>' +
+    '</div>';
+}
+
+function renderMenuItem(me, num) {
+  return me.type === 'saga' ? renderSagaEntry(me, num) : renderPickerEntry(me.entry, num);
+}
+
+function renderAccessibleSagaItem(me) {
+  var s = sagaSummary(me.saga);
+  var byline = storyByline(me.entry.story);
+  var ariaLabel = 'Saga: ' + s.title + (byline ? '. ' + byline : '') + '. ' +
+    s.chaptersReached + ' of ' + s.chaptersTotal + ' chapters reached. ' +
+    s.endingsFound + ' of ' + s.endingsTotal + ' endings found.' +
+    (s.resume ? ' Save found.' : '') + (s.complete ? ' Complete.' : '') +
+    (s.moreComing ? ' More chapters coming.' : '');
+  return '<li><button class="r-story-btn" aria-label="' + escapeHtml(ariaLabel) + '">' +
+    '<span class="r-story-name">' + escapeHtml(s.title) +
+    ' <span class="r-badge saga" aria-hidden="true">Saga</span>' +
+    (s.resume ? ' <span class="r-badge resume" aria-hidden="true">&#x25CF; Resume</span>' : '') +
+    (s.complete ? ' <span class="r-badge complete" aria-hidden="true">&#x2713; Complete</span>' : '') +
+    '</span>' +
+    (byline ? '<span class="r-story-meta">' + escapeHtml(byline) + '</span>' : '') +
+    '<span class="r-story-meta">' + sagaMetaLine(s) + (s.moreComing ? ' \xB7 more chapters coming' : '') + '</span>' +
+    '</button></li>';
+}
+
+function openMenuEntry(me) {
+  if (me.type === 'folder') renderFolder(me.name);
+  else if (me.type === 'saga') openSaga(me.saga.sagaId);
+  else startStory(me.entry, { resume: !!loadSave(me.entry.story.meta.id) });
+}
+
+function openSaga(sagaId) {
+  renderSagaHome(sagaId);
+}
+
+var HOME_MARKERS = { active: '\u25B6', ready: '\u25CF', finished: '\u2713', 'new': '\xB7' };
+var HOME_STATE_WORDS = { active: 'in progress', ready: 'ready to start', finished: 'finished', 'new': 'new' };
+
+function sagaHomeData(sagaId) {
+  var saga = sagaGraph.sagas.get(sagaId);
+  var progress = buildProgress(sagaGraph.chaptersOf(saga));
+  var listed = sagaGraph.reached(saga, progress);
+  var defIdx = listed.indexOf(sagaGraph.defaultChapter(saga, progress));
+  var rows = listed.map(function(id) {
+    var info = sagaGraph.chapter(id);
+    var found = progress.found[id] ? progress.found[id].size : 0;
+    var state = progress.saves.has(id) ? 'active'
+      : progress.seeds.has(id) ? 'ready'
+      : found > 0 ? 'finished' : 'new';
+    return { id: id, label: chapterLabelText(info), state: state, found: found, total: info.endingCount };
+  });
+  return {
+    saga: saga,
+    listed: listed,
+    rows: rows,
+    defaultIndex: defIdx >= 0 ? defIdx + 1 : 1,
+    more: listed.length < saga.chapters.length,
+  };
+}
+
+function startChapter(chapterId) {
+  var info = sagaGraph.chapter(chapterId);
+  var entry = info ? findEntry(info.path) : null;
+  if (entry) startStory(entry, { resume: !!loadSave(chapterId) });
+}
+
+// Downstream chapters (by next_story) that hold a save or a seed: a fresh start erases them.
+function replayAtRisk(entry) {
+  var info = sagaGraph ? sagaGraph.chapter(entry.story.meta.id) : null;
+  if (!info) return [];
+  return Array.from(sagaGraph.descendants(info.storyId)).sort().filter(function(id) {
+    return !!loadSave(id) || !!loadHandoff(id);
+  });
+}
+
+function replayLabels(atRisk) {
+  return atRisk.map(function(id) { return chapterLabelText(sagaGraph.chapter(id)); }).join(', ');
+}
+
+function renderReplayConfirm(entry, atRisk) {
+  if (isAccessibleMode()) { renderAccessibleReplayConfirm(entry, atRisk); return; }
+  document.body.classList.remove('reader-mode');
+  pendingInput = '';
+  currentScreen = 'replay-confirm';
+  replayEntry = entry;
+  setPageTitle(storyTitle(entry));
+  app.innerHTML =
+    '<div class="terminal-screen">' +
+    '<div class="terminal-prose">Restarting this chapter will erase your progress in: ' + escapeHtml(replayLabels(atRisk)) + '.</div>' +
+    '<div class="terminal-prompt-line"></div>' +
+    '<button class="mobile-keyboard-btn" data-action="show-keyboard" aria-label="Open keyboard">\u2328 Tap to type</button>' +
+    '</div>';
+  updatePrompt();
+}
+
+function renderAccessibleReplayConfirm(entry, atRisk) {
+  document.body.classList.add('reader-mode');
+  pendingInput = '';
+  currentScreen = 'replay-confirm';
+  replayEntry = entry;
+  setPageTitle(storyTitle(entry));
+  app.innerHTML =
+    '<main class="reader-screen">' +
+    '<h1 class="r-page-title">Restart this chapter?</h1>' +
+    '<p class="r-prose">Restarting this chapter will erase your progress in: ' + escapeHtml(replayLabels(atRisk)) + '.</p>' +
+    '<div class="r-nav">' +
+    '<button class="r-btn primary r-cancel-btn">Keep my progress</button>' +
+    '<button class="r-btn r-erase-btn">Erase and restart</button>' +
+    '</div>' +
+    '</main>';
+  app.querySelector('.r-cancel-btn').addEventListener('click', leaveRun);
+  app.querySelector('.r-erase-btn').addEventListener('click', confirmReplay);
+  app.querySelector('.r-cancel-btn').focus();
+}
+
+function confirmReplay() {
+  replayConfirmedPath = replayEntry.path;
+  startStory(replayEntry, { resume: false, skipWarnings: true, skipResume: true });
+}
+
+function leaveSagaHome() {
+  homeSagaId = null;
+  if (currentFolder) renderFolder(currentFolder);
+  else renderPicker();
+}
+
+// Where "back to the library" goes: the saga home when the player came from one.
+function leaveRun() {
+  if (homeSagaId && sagaGraph && sagaGraph.sagas.has(homeSagaId)) {
+    currentRun = null;
+    lastSaved = '';
+    debugMode = false;
+    renderSagaHome(homeSagaId);
+  } else {
+    renderLibrary();
+  }
+}
+
+function renderSagaHome(sagaId) {
+  replayConfirmedPath = null;
+  if (isAccessibleMode()) { renderAccessibleSagaHome(sagaId); return; }
+  document.body.classList.remove('reader-mode');
+  pendingInput = '';
+  currentScreen = 'saga-home';
+  homeSagaId = sagaId;
+  var d = sagaHomeData(sagaId);
+  sagaHome = { sagaId: sagaId, listed: d.listed, defaultIndex: d.defaultIndex };
+  setPageTitle(d.saga.title);
+  var items = d.rows.map(function(r, i) {
+    return '<div class="terminal-list-item" data-action="saga-chapter" data-index="' + i + '">' +
+      '<span class="item-num">' + (i + 1) + '.</span>' +
+      '<div><div class="item-name">' + HOME_MARKERS[r.state] + ' ' + escapeHtml(r.label) + '</div>' +
+      '<div class="item-meta">' + r.found + '/' + r.total + ' endings</div></div></div>';
+  }).join('');
+  app.innerHTML =
+    '<div class="terminal-screen">' +
+    renderRule(d.saga.title, 'green') +
+    '<div class="terminal-list">' + items + '</div>' +
+    (d.more ? '<div class="item-meta saga-more">\u2026more to discover</div>' : '') +
+    '<div class="terminal-footer">' +
+    '<div class="footer-hint">Enter a number, or press Enter for the highlighted chapter. <span class="key-back">B</span> to go back.</div>' +
+    '<div class="terminal-prompt-line"></div>' +
+    '<button class="mobile-keyboard-btn" data-action="show-keyboard" aria-label="Open keyboard">\u2328 Tap to type</button>' +
+    '</div></div>';
+  updatePrompt();
+}
+
+function renderAccessibleSagaHome(sagaId) {
+  document.body.classList.add('reader-mode');
+  pendingInput = '';
+  currentScreen = 'saga-home';
+  homeSagaId = sagaId;
+  var d = sagaHomeData(sagaId);
+  sagaHome = { sagaId: sagaId, listed: d.listed, defaultIndex: d.defaultIndex };
+  setPageTitle(d.saga.title);
+  var items = d.rows.map(function(r) {
+    var ariaLabel = r.label + ', ' + HOME_STATE_WORDS[r.state] + '. ' + r.found + ' of ' + r.total + ' endings found.';
+    return '<li><button class="r-story-btn" aria-label="' + escapeHtml(ariaLabel) + '">' +
+      '<span class="r-story-name">' + escapeHtml(r.label) + '</span>' +
+      '<span class="r-story-meta">' + escapeHtml(HOME_STATE_WORDS[r.state]) + ' \xB7 ' + r.found + '/' + r.total + ' endings</span>' +
+      '</button></li>';
+  }).join('');
+  app.innerHTML =
+    '<main class="reader-screen">' +
+    '<h1 class="r-page-title">' + escapeHtml(d.saga.title) + '</h1>' +
+    '<p class="r-page-sub">Choose a chapter to play.</p>' +
+    '<nav aria-label="Chapters"><ul class="r-story-list">' + items + '</ul></nav>' +
+    (d.more ? '<p class="r-page-hint">\u2026more to discover</p>' : '') +
+    '<div class="r-nav"><button class="r-btn ghost r-back-btn">&#8592; Back</button></div>' +
+    '</main>';
+  app.querySelectorAll('.r-story-btn').forEach(function(btn, i) {
+    btn.addEventListener('click', function() { startChapter(d.listed[i]); });
+  });
+  app.querySelector('.r-back-btn').addEventListener('click', leaveSagaHome);
+  var buttons = app.querySelectorAll('.r-story-btn');
+  var target = buttons[d.defaultIndex - 1] || buttons[0];
+  if (target) target.focus();
+}
+
 // --- Settings UI helpers ---
 
 var SPEED_PRESETS = [
@@ -367,9 +618,13 @@ function promptPrefix() {
     var pn = _resolvePlayerName('', namePromptEntry.story.meta);
     return 'Name' + (pn ? ' [' + escapeHtml(pn) + ']' : '') + ': ';
   }
+  if (currentScreen === 'replay-confirm') return 'Continue? [<span class="key-fwd">Y</span>/<span class="key-back">N</span>]: ';
+  if (currentScreen === 'saga-home')      return 'Chapter (Enter for ' + sagaHome.defaultIndex + ', <span class="key-back">B</span> to go back): ';
   if (currentScreen === 'game')           return 'Your choice (or <span class="key-back">Q</span> to menu): ';
   if (currentScreen === 'resume')         return 'Continue? (<span class="key-fwd">C</span> continue &middot; <span class="key-back">N</span> new game): ';
   if (currentScreen === 'warning')        return 'Proceed? (<span class="key-fwd">Y</span> continue &middot; <span class="key-back">N</span> back): ';
+  if (currentScreen === 'transition')     return 'Press <span class="key-fwd">Enter</span> to continue: ';
+  if (currentScreen === 'ending' && endingNow && endingNow.kind === 'chain') return 'Next? (<span class="key-fwd">C</span> continue &middot; <span class="key-back">A</span> play again &middot; <span class="key-back">M</span> menu): ';
   if (currentScreen === 'ending')         return 'Play again? (<span class="key-fwd">Y</span> yes &middot; <span class="key-back">N</span> library): ';
   if (currentScreen === 'settings-speed') return speedCustomEdit ? 'Enter ms (5&ndash;200): ' : '&gt; ';
   if (currentScreen === 'settings-section') return '&gt; ';
@@ -415,7 +670,7 @@ function renderPicker() {
 
   var folders = {};
   var rootStories = [];
-  library.forEach(function(entry) {
+  visibleLibrary().forEach(function(entry) {
     var cat = entry.category || null;
     if (cat) { if (!folders[cat]) folders[cat] = []; folders[cat].push(entry); }
     else rootStories.push(entry);
@@ -424,7 +679,7 @@ function renderPicker() {
   var menuEntries = [];
 
   rootStories.forEach(function(entry) {
-    menuEntries.push({ type: 'story', entry: entry });
+    menuEntries.push(menuEntryFor(entry));
   });
 
   Object.keys(folders).sort().forEach(function(name) {
@@ -444,7 +699,7 @@ function renderPicker() {
             '<div class="item-meta">' + count + ' ' + (count === 1 ? 'story' : 'stories') + '</div></div>' +
             '</div>';
         })(me.name)
-      : renderPickerEntry(me.entry, i + 1);
+      : renderMenuItem(me, i + 1);
   });
 
   var pageHint = totalPages > 1
@@ -479,11 +734,11 @@ function renderFolder(folderName) {
   setPageTitle(folderName);
   if (folderName !== currentFolder) currentPage = 0;
   currentFolder = folderName;
-  var folderEntries = library.filter(function(e) { return e.category === folderName; });
-  activeMenuEntries = folderEntries.map(function(entry) { return { type: 'story', entry: entry }; });
+  var folderEntries = visibleLibrary().filter(function(e) { return e.category === folderName; });
+  activeMenuEntries = folderEntries.map(menuEntryFor);
   var totalPages = getTotalPages(activeMenuEntries);
   var pagedEntries = getPagedEntries(activeMenuEntries);
-  var items = pagedEntries.map(function(me, i) { return renderPickerEntry(me.entry, i + 1); });
+  var items = pagedEntries.map(function(me, i) { return renderMenuItem(me, i + 1); });
   var pageHint = totalPages > 1
     ? '<div class="footer-page-hint">Page ' + (currentPage + 1) + ' of ' + totalPages + '  ·  ↑/↓ or W/D to navigate · 0 for first page</div>'
     : '';
@@ -601,7 +856,7 @@ function renderAccessibleNamePrompt() {
     var resolvedName = _resolvePlayerName(entered, meta);
     startStory(namePromptEntry, { resume: false, skipWarnings: true, skipNamePrompt: true, playerName: resolvedName });
   });
-  app.querySelector('.r-back-btn').addEventListener('click', renderLibrary);
+  app.querySelector('.r-back-btn').addEventListener('click', leaveRun);
 }
 
 function renderGame() {
@@ -699,14 +954,110 @@ function renderGame() {
   if (isTypewriterOn()) startTypewriter(document.getElementById('prose-text'), node.text);
 }
 
+// --- Saga endings ---
+
+// Ending bookkeeping, done before any prompt so closing the tab loses nothing:
+// gallery record, save delete, and (for chain/transition) the next chapter's seed.
+function settleEnding(view) {
+  var story = currentRun.story;
+  var node = view.node;
+  recordEnding(story, currentRun.nodeId);
+  deleteSave(story.meta.id);
+  var kind = sagaGraph ? endingKind(node, sagaGraph.knownIds) : 'plain';
+  if (kind === 'chain' || kind === 'transition') {
+    writeHandoff(node.next_story, story.meta.id, buildSeed(node, currentRun.state));
+  }
+  endingNow = { kind: kind, node: node };
+  return kind;
+}
+
+function continueChain() {
+  if (!endingNow || !endingNow.node.next_story) return;
+  var targetId = endingNow.node.next_story;
+  var info = sagaGraph.chapter(targetId);
+  var entry = info ? findEntry(info.path) : null;
+  if (!entry) { leaveRun(); return; }
+  startStory(entry, { resume: !!loadSave(targetId) });
+}
+
+// "Play again" at the chain prompt: withdraw the seed just written, then restart this chapter.
+function chainAgain() {
+  if (!endingNow || !endingNow.node.next_story) return;
+  deleteHandoff(endingNow.node.next_story);
+  startStory(currentRun.entry, { resume: false, skipWarnings: true });
+}
+
+function renderTerminalLines(items, cls, cfg) {
+  return items.map(function(it) {
+    var item = Object.assign({}, it, { text: _assembleText(it.text, cfg) });
+    return '<span class="' + cls + '">' + renderStyledLine(item, '') + '</span>';
+  }).join('');
+}
+
+// chapter_transition: a normal story panel, then one keypress instead of the ending screen.
+function renderTransition(view) {
+  document.body.classList.remove('reader-mode');
+  pendingInput = '';
+  currentScreen = 'transition';
+  setPageTitle(storyTitle(currentRun.entry));
+  var cfg = loadTypewriterSettings();
+  var node = view.node;
+  var sceneRule = currentRun.currentScene ? renderRule(currentRun.currentScene, 'green') : '';
+  var sep = '<span class="terminal-separator">' + '\u2500'.repeat(PANEL_RULE_WIDTH) + '</span>';
+  app.innerHTML =
+    '<div class="terminal-screen">' +
+    sceneRule +
+    renderTerminalLines([].concat(view.overlays.before, view.overlays.after), 'terminal-overlay', cfg) +
+    '<div class="terminal-panel">' +
+    '<span class="terminal-panel-title">' + escapeHtml(makeRule(storyTitle(currentRun.entry), PANEL_RULE_WIDTH)) + '</span>' +
+    renderTerminalLines(view.insets.before, 'terminal-inset', cfg) +
+    (view.insets.before.length ? sep : '') +
+    '<div class="terminal-prose" id="prose-text">' + escapeHtml(_assembleText(node.text, cfg)) + '</div>' +
+    (view.insets.after.length ? sep : '') +
+    renderTerminalLines(view.insets.after, 'terminal-inset', cfg) +
+    '</div>' +
+    '<div class="terminal-choice" data-action="chain-continue"><span class="choice-label">Press any key to continue</span></div>' +
+    '<div class="terminal-prompt-line"></div>' +
+    '<button class="mobile-keyboard-btn" data-action="show-keyboard" aria-label="Open keyboard">\u2328 Tap to type</button>' +
+    '</div>';
+  updatePrompt();
+  if (isTypewriterOn()) startTypewriter(document.getElementById('prose-text'), node.text);
+}
+
+function renderAccessibleTransition(view) {
+  document.body.classList.add('reader-mode');
+  pendingInput = '';
+  currentScreen = 'transition';
+  setPageTitle(storyTitle(currentRun.entry));
+  var clean = { corruption: { enabled: false } };
+  var para = function(it, cls) { return '<p class="' + cls + '">' + escapeHtml(_assembleText(it.text, clean)) + '</p>'; };
+  var scene = currentRun.currentScene
+    ? '<p class="r-scene" aria-label="Scene: ' + escapeHtml(currentRun.currentScene) + '">' + escapeHtml(currentRun.currentScene) + '</p>'
+    : '';
+  app.innerHTML =
+    '<main class="reader-screen">' +
+    scene +
+    [].concat(view.overlays.before, view.overlays.after).map(function(o) { return para(o, 'r-overlay'); }).join('') +
+    '<article class="r-panel" aria-label="End of chapter">' +
+    view.insets.before.map(function(i) { return para(i, 'r-inset'); }).join('') +
+    '<p class="r-prose">' + escapeHtml(_assembleText(view.node.text, clean)) + '</p>' +
+    view.insets.after.map(function(i) { return para(i, 'r-inset'); }).join('') +
+    '</article>' +
+    '<div class="r-nav"><button class="r-btn primary r-continue-btn">Continue</button></div>' +
+    '</main>';
+  app.querySelector('.r-continue-btn').addEventListener('click', continueChain);
+  app.querySelector('.r-continue-btn').focus();
+}
+
 function renderEnding(view) {
   if (isAccessibleMode()) { renderAccessibleEnding(view); return; }
   document.body.classList.remove('reader-mode');
   pendingInput = '';
   currentScreen = 'ending';
   setPageTitle(storyTitle(currentRun.entry), 'Ending');
-  recordEnding(currentRun.story, currentRun.nodeId);
-  deleteSave(currentRun.story.meta.id);
+  var kind = settleEnding(view);
+  if (kind === 'transition') { renderTransition(view); return; }
+  var closingHtml = CLOSING_LINES[kind] ? '<span class="terminal-closing">' + escapeHtml(CLOSING_LINES[kind]) + '</span>' : '';
 
   var cfg = loadTypewriterSettings();
   var type = view.node.ending_type || 'neutral';
@@ -723,7 +1074,7 @@ function renderEnding(view) {
     '<div class="terminal-panel ' + escapeHtml(type) + '">' +
     '<span class="terminal-ending-label ' + escapeHtml(type) + '">' + escapeHtml(makeRule(type.toUpperCase() + ' ENDING', PANEL_RULE_WIDTH)) + '</span>' +
     '<div class="terminal-prose ending-prose" id="prose-text">' + escapeHtml(_assembleText(view.node.text, cfg)) + '</div>' +
-    '</div>' +
+    '</div>' + closingHtml +
     '<div class="terminal-prompt-line"></div>' +
     '<button class="mobile-keyboard-btn" data-action="show-keyboard" aria-label="Open keyboard">⌨ Tap to type</button>' +
     '</div>';
@@ -855,7 +1206,7 @@ function renderAccessiblePicker() {
 
   var folders = {};
   var rootStories = [];
-  library.forEach(function(entry) {
+  visibleLibrary().forEach(function(entry) {
     var cat = entry.category || null;
     if (cat) { if (!folders[cat]) folders[cat] = []; folders[cat].push(entry); }
     else rootStories.push(entry);
@@ -863,7 +1214,7 @@ function renderAccessiblePicker() {
 
   var menuEntries = [];
   rootStories.forEach(function(entry) {
-    menuEntries.push({ type: 'story', entry: entry });
+    menuEntries.push(menuEntryFor(entry));
   });
   Object.keys(folders).sort().forEach(function(name) {
     menuEntries.push({ type: 'folder', name: name });
@@ -882,6 +1233,7 @@ function renderAccessiblePicker() {
         '<span class="r-story-meta">' + count + ' ' + (count === 1 ? 'story' : 'stories') + '</span>' +
         '</button></li>';
     }
+    if (me.type === 'saga') return renderAccessibleSagaItem(me);
     var entry = me.entry;
     var story = entry.story;
     var save = loadSave(story.meta.id);
@@ -943,9 +1295,7 @@ function renderAccessiblePicker() {
   app.querySelectorAll('.r-story-btn').forEach(function(btn, i) {
     btn.addEventListener('click', function() {
       var me = activeMenuEntries[currentPage * getPageSize() + i];
-      if (!me) return;
-      if (me.type === 'folder') renderFolder(me.name);
-      else startStory(me.entry, { resume: !!loadSave(me.entry.story.meta.id) });
+      if (me) openMenuEntry(me);
     });
   });
   var settingsBtn = app.querySelector('.r-settings-btn');
@@ -975,12 +1325,13 @@ function renderAccessibleFolder(folderName) {
   document.body.classList.add('reader-mode');
   setPageTitle(folderName);
 
-  var folderEntries = library.filter(function(e) { return e.category === folderName; });
-  activeMenuEntries = folderEntries.map(function(entry) { return { type: 'story', entry: entry }; });
+  var folderEntries = visibleLibrary().filter(function(e) { return e.category === folderName; });
+  activeMenuEntries = folderEntries.map(menuEntryFor);
   var totalPages = getTotalPages(activeMenuEntries);
   var pagedEntries = getPagedEntries(activeMenuEntries);
 
   var itemsHtml = pagedEntries.map(function(me, i) {
+    if (me.type === 'saga') return renderAccessibleSagaItem(me);
     var entry = me.entry;
     var story = entry.story;
     var save = loadSave(story.meta.id);
@@ -1021,7 +1372,7 @@ function renderAccessibleFolder(folderName) {
   app.querySelectorAll('.r-story-btn').forEach(function(btn, i) {
     btn.addEventListener('click', function() {
       var me = activeMenuEntries[currentPage * getPageSize() + i];
-      if (me) startStory(me.entry, { resume: !!loadSave(me.entry.story.meta.id) });
+      if (me) openMenuEntry(me);
     });
   });
   var prevBtn = app.querySelector('.r-prev-btn');
@@ -1072,7 +1423,7 @@ function renderAccessibleResume(entry, skipWarnings) {
   app.querySelector('.r-new-btn').addEventListener('click', function() {
     startStory(resumeEntry, { resume: false, skipWarnings: resumeSkipWarnings, skipResume: true });
   });
-  app.querySelector('.r-back-btn').addEventListener('click', renderLibrary);
+  app.querySelector('.r-back-btn').addEventListener('click', leaveRun);
 
   app.querySelector('.r-continue-btn').focus();
 }
@@ -1106,7 +1457,7 @@ function renderAccessibleWarnings(entry, resume) {
   app.querySelector('.r-proceed-btn').addEventListener('click', function() {
     startStory(warningEntry, { resume: warningResume, skipWarnings: true });
   });
-  app.querySelector('.r-back-btn').addEventListener('click', renderLibrary);
+  app.querySelector('.r-back-btn').addEventListener('click', leaveRun);
 
   app.querySelector('.r-proceed-btn').focus();
 }
@@ -1233,7 +1584,7 @@ function renderAccessibleGame() {
   app.querySelectorAll('.r-choice-btn').forEach(function(btn, i) {
     btn.addEventListener('click', function() { choose(i); });
   });
-  app.querySelector('.r-back-btn').addEventListener('click', renderLibrary);
+  app.querySelector('.r-back-btn').addEventListener('click', leaveRun);
   app.querySelector('.r-save-btn').addEventListener('click', function() {
     if (currentRun) {
       lastSaved = writeSave(currentRun.story, currentRun);
@@ -1254,9 +1605,10 @@ function renderAccessibleEnding(view) {
   currentScreen = 'ending';
   document.body.classList.add('reader-mode');
 
-  recordEnding(currentRun.story, currentRun.nodeId);
-  deleteSave(currentRun.story.meta.id);
+  var kind = settleEnding(view);
+  if (kind === 'transition') { renderAccessibleTransition(view); return; }
   setPageTitle(storyTitle(currentRun.entry), 'Ending');
+  var closingHtml = CLOSING_LINES[kind] ? '<p class="r-closing">' + escapeHtml(CLOSING_LINES[kind]) + '</p>' : '';
 
   var type = view.node.ending_type || 'neutral';
   var typeLabel = type.charAt(0).toUpperCase() + type.slice(1) + ' Ending';
@@ -1271,19 +1623,23 @@ function renderAccessibleEnding(view) {
     '<article class="r-panel r-ending ' + escapeHtml(type) + '" aria-label="' + escapeHtml(typeLabel) + ' — story complete">' +
     '<span class="r-ending-label ' + escapeHtml(type) + '" aria-hidden="true">' + escapeHtml(typeLabel) + '</span>' +
     '<p class="r-prose">' + escapeHtml(_assembleText(view.node.text, { corruption: { enabled: false } })) + '</p>' +
-    '</article>' +
+    '</article>' + closingHtml +
     '<div class="r-nav">' +
-    '<button class="r-btn primary r-play-again-btn">Play again</button>' +
+    (kind === 'chain' ? '<button class="r-btn primary r-continue-btn">Continue</button>' : '') +
+    '<button class="r-btn' + (kind === 'chain' ? '' : ' primary') + ' r-play-again-btn">Play again</button>' +
     '<button class="r-btn r-library-btn">Return to library</button>' +
     '</div>' +
     '</main>';
 
   app.querySelector('.r-play-again-btn').addEventListener('click', function() {
-    startStory(currentRun.entry, { resume: false, skipWarnings: true });
+    if (kind === 'chain') chainAgain();
+    else startStory(currentRun.entry, { resume: false, skipWarnings: true });
   });
-  app.querySelector('.r-library-btn').addEventListener('click', renderLibrary);
+  var continueBtn = app.querySelector('.r-continue-btn');
+  if (continueBtn) continueBtn.addEventListener('click', continueChain);
+  app.querySelector('.r-library-btn').addEventListener('click', leaveRun);
 
-  app.querySelector('.r-play-again-btn').focus();
+  (continueBtn || app.querySelector('.r-play-again-btn')).focus();
 }
 
 function renderAccessibleSettings(feedback) {
@@ -1816,6 +2172,8 @@ function cancelSectionRowEdit() {
 // --- Library dispatch ---
 
 function renderLibrary() {
+  replayConfirmedPath = null;
+  homeSagaId = null;
   currentRun = null;
   lastSaved = '';
   currentFolder = null;
@@ -1856,15 +2214,30 @@ function startStory(entry, { resume = false, skipWarnings = false, skipResume = 
     renderResume(entry, skipWarnings);
     return;
   }
-  if (entry.story.meta.name_prompt && !resume && !skipNamePrompt) {
+  const storyId = entry.story.meta.id;
+  // Saga chapters: confirm -> resolve the seed (or name prompt) -> erase downstream progress last.
+  let atRisk = [];
+  let handoff = null;
+  if (!resume && sagaGraph && sagaGraph.chapter(storyId)) {
+    atRisk = replayAtRisk(entry);
+    if (atRisk.length && replayConfirmedPath !== entry.path) {
+      renderReplayConfirm(entry, atRisk);
+      return;
+    }
+    handoff = loadHandoff(storyId);
+  }
+  if (entry.story.meta.name_prompt && !resume && !skipNamePrompt && !handoff) {
     namePromptEntry = entry;
     renderNamePrompt();
     return;
   }
-  const saved = resume ? loadSave(entry.story.meta.id) : null;
-  if (!resume) deleteSave(entry.story.meta.id);
+  const saved = resume ? loadSave(storyId) : null;
+  if (!resume) deleteSave(storyId);
+  atRisk.forEach(function(id) { deleteSave(id); deleteHandoff(id); });
+  replayConfirmedPath = null;
   const resolvedName = playerName !== null ? playerName : resolvePlayerName('', '', loadTypewriterSettings().player_name);
-  currentRun = createRun(entry, saved, { player_name: resolvedName });
+  const initialState = handoff ? Object.assign({}, handoff.state) : { player_name: resolvedName };
+  currentRun = createRun(entry, saved, initialState);
   lastSaved = resume ? "Restored saved progress." : "";
   renderGame();
 }
@@ -1892,6 +2265,12 @@ app.addEventListener('click', function(event) {
   var action = button.dataset.action;
   if (action === 'open-folder') {
     renderFolder(button.dataset.folder);
+  } else if (action === 'chain-continue') {
+    continueChain();
+  } else if (action === 'saga-chapter') {
+    startChapter(sagaHome.listed[Number(button.dataset.index)]);
+  } else if (action === 'open-saga') {
+    openSaga(button.dataset.saga);
   } else if (action === 'pick-story') {
     var entry = findEntry(button.dataset.path);
     if (entry) startStory(entry, { resume: !!loadSave(entry.story.meta.id) });
@@ -1923,7 +2302,12 @@ app.addEventListener('click', function(event) {
 });
 
 function handleSubmit(input) {
-  if (!input) return;
+  if (!input) {
+    if (currentScreen === 'saga-home') startChapter(sagaHome.listed[sagaHome.defaultIndex - 1]);
+    else if (currentScreen === 'replay-confirm') leaveRun(); // Enter = no
+    else if (currentScreen === 'ending' && endingNow && endingNow.kind === 'chain') continueChain(); // Enter continues
+    return;
+  }
 
   if (currentScreen === 'library') {
     if (input === 'q') { window.location.href = 'https://github.com/julianhernandezdev/ChoicesMatter'; return; }
@@ -1938,8 +2322,7 @@ function handleSubmit(input) {
     var ps = getPageSize();
     if (n >= 1 && n <= Math.min(ps, activeMenuEntries.length - currentPage * ps)) {
       var me = activeMenuEntries[currentPage * ps + (n - 1)];
-      if (me.type === 'folder') renderFolder(me.name);
-      else startStory(me.entry, { resume: !!loadSave(me.entry.story.meta.id) });
+      openMenuEntry(me);
     }
 
   } else if (currentScreen === 'folder') {
@@ -1948,8 +2331,17 @@ function handleSubmit(input) {
     var psf = getPageSize();
     if (nf >= 1 && nf <= Math.min(psf, activeMenuEntries.length - currentPage * psf)) {
       var fullIdxF = currentPage * psf + (nf - 1);
-      startStory(activeMenuEntries[fullIdxF].entry, { resume: !!loadSave(activeMenuEntries[fullIdxF].entry.story.meta.id) });
+      openMenuEntry(activeMenuEntries[fullIdxF]);
     }
+
+  } else if (currentScreen === 'replay-confirm') {
+    if (input === 'y') confirmReplay();
+    if (input === 'n') leaveRun();
+
+  } else if (currentScreen === 'saga-home') {
+    if (input === 'b' || input === 'q') { leaveSagaHome(); return; }
+    var nh = parseInt(input, 10);
+    if (nh >= 1 && nh <= sagaHome.listed.length) startChapter(sagaHome.listed[nh - 1]);
 
   } else if (currentScreen === 'resume') {
     if (input === 'c') startStory(resumeEntry, { resume: true,  skipWarnings: resumeSkipWarnings, skipResume: true });
@@ -1957,17 +2349,22 @@ function handleSubmit(input) {
 
   } else if (currentScreen === 'warning') {
     if (input === 'y') startStory(warningEntry, { resume: warningResume, skipWarnings: true });
-    if (input === 'n') renderLibrary();
+    if (input === 'n') leaveRun();
 
   } else if (currentScreen === 'game') {
-    if (input === 'q') { renderLibrary(); return; }
+    if (input === 'q') { leaveRun(); return; }
     var ng = parseInt(input, 10);
     var vg = currentView(currentRun);
     if (ng >= 1 && ng <= vg.choices.length) choose(ng - 1);
 
+  } else if (currentScreen === 'ending' && endingNow && endingNow.kind === 'chain') {
+    if (input === 'c') continueChain();
+    if (input === 'a') chainAgain();
+    if (input === 'm') leaveRun();
+
   } else if (currentScreen === 'ending') {
     if (input === 'y') startStory(currentRun.entry, { resume: false, skipWarnings: true });
-    if (input === 'n') renderLibrary();
+    if (input === 'n') leaveRun();
 
   } else if (currentScreen === 'settings') {
     if (input === 'x') { renderLibrary(); return; }
@@ -2056,9 +2453,15 @@ document.addEventListener('keydown', function(e) {
     return;
   }
 
+  if (currentScreen === 'transition' && (key.length === 1 || keyUp === 'ENTER')) {
+    e.preventDefault();
+    continueChain();
+    return;
+  }
+
   if (currentScreen === 'name-prompt' && keyUp === 'ESCAPE') {
     pendingInput = '';
-    renderLibrary();
+    leaveRun();
     return;
   }
 
@@ -2151,6 +2554,12 @@ mobileCapture.addEventListener('input', function() {
 });
 
 mobileCapture.addEventListener('keydown', function(e) {
+  if (currentScreen === 'transition') {
+    e.preventDefault();
+    mobileCapture.value = '';
+    continueChain();
+    return;
+  }
   if (currentScreen === 'settings' && settingsEditRow !== null) {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -2211,6 +2620,9 @@ async function loadLibrary() {
     return { ...item, story: await storyResponse.json() };
   }));
   library = entries.sort((a, b) => storyTitle(a).localeCompare(storyTitle(b)));
+  const infos = library.map((entry) => chapterInfoFromStory(entry.path, entry.story));
+  sagaGraph = buildSagaGraph(infos);
+  sagaLayoutInfo = sagaLayout(sagaGraph);
   renderLibrary();
 }
 

@@ -188,6 +188,31 @@ export function advance(run, choiceIndex) {
   return true;
 }
 
+// --- Saga chaining (mirrors Engine._ending_kind / Engine._write_seed in src/engine.py) ---
+
+export const CLOSING_LINES = { saga_end: "End of saga", dangling: "To be continued" };
+
+// Precedence: saga_end > dangling > transition > chain > plain. knownIds is the set of
+// discoverable chapter ids (SagaGraph.knownIds).
+export function endingKind(node, knownIds) {
+  if (node.saga_end) return "saga_end";
+  if (node.next_story) {
+    if (!knownIds.has(node.next_story)) return "dangling";
+    return node.chapter_transition ? "transition" : "chain";
+  }
+  return "plain";
+}
+
+// The chapter-entry seed: exported flags present in state, plus player_name when set.
+export function buildSeed(node, state) {
+  const seed = {};
+  for (const name of node.exports || []) {
+    if (name in state) seed[name] = state[name];
+  }
+  if ("player_name" in state) seed.player_name = state.player_name;
+  return seed;
+}
+
 // --- Settings clamping (mirrors src/config.py SETTINGS_SECTIONS ranges) ---
 
 export const SETTING_RANGES = {

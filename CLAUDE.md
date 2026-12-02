@@ -34,7 +34,7 @@ python main.py --debug --seed trust=3,key_taken=true   # author testing: list ev
 /web                 Browser-based web player — app.js (rendering/UI), engine.js (pure game logic), typewriter.js, storage.js, style.css
 /stories             Story JSON files — auto-discovered at startup; organized into subfolders:
                        horror/
-                       sagas/            (24_saga_*: the four-chapter example saga — tracked, CLI-only for now)
+                       sagas/            (24_saga_*: the four-chapter example saga; 25_census_*: the five-chapter Census saga — playable in the CLI and the web player)
                        ChoicesMatterGPT/ (GPT-authored stories)
 /tests               Test suite — pytest for Python; tests/test_web_engine.py shells out to Node
                        (subprocess) to exercise web/engine.js directly, so `pytest` alone covers both
@@ -510,7 +510,7 @@ In web accessible mode, all corruption is stripped and original text is shown. T
 - `settings.json` is gitignored (per-user). `settings.example.json` is committed as a template.
 - Numeric settings are range-limited. A row's `range` in `SETTINGS_SECTIONS` (`src/config.py`) is mirrored by `SETTING_RANGES` in `web/engine.js`; `tests/test_web_engine.py` fails if the two tables differ, or if a default falls outside its own range. Add a ranged row on both sides, and keep the default inside the range. Use time clamps through `config.clamp_setting` / `corruption_timing` (Python) and `clampSetting` / `corruptionTiming` (JS).
 - `tests/test_web.py` runs against the deployed GitHub Pages site, not the local checkout — it cannot verify local `web/` changes. Use the Node-backed tests plus a localhost browser run (serve the repo root; `index.html` is not in `web/`).
-- `stories/sagas/` is CLI-only for now: it is listed in `SKIP_DIRS` in `scripts/sync_stories.py` and `_CLI_ONLY_STORY_DIRS` in `tests/test_web_player_assets.py`, so the web manifest skips it until web saga support lands.
+- Sagas run in the web player too. `web/saga.js` is a pure port of `src/saga.py` (graph, ordering, reached/active chapters, stats, completion, `problems`); `endingKind` and `buildSeed` live in `web/engine.js`; chapter-entry seeds are stored at `choices-matter:handoff:<chapter_id>` (`{story_id, from_story, state, timestamp}`, same shape as the CLI file) and `buildProgress` in `web/storage.js` assembles the progress snapshot. `app.js` hides non-entry chapters and shows one `[SAGA]` row where the entry chapter would sit, plus a saga home screen, replay-confirm and chain/transition/`saga_end` endings, each with a terminal and a reader renderer. Slice 1 only: saga `problems` error rows, `--debug`/`--seed` equivalents and shared Python↔JS conformance fixtures are not done yet, so keep `web/saga.js` and `src/saga.py` in step by hand.
 
 ## Exploration Tooling
 

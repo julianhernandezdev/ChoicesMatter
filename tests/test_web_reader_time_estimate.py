@@ -58,6 +58,7 @@ def _header_and_library_time(story: dict) -> dict:
         "var debugMode = false;",
         "function setPageTitle() {}",
         "function renderLibrary() {}",
+        "function leaveRun() {}",
         "function renderAccessibleEnding() {}",
         _function(app, "escapeHtml"),
         _function(app, "_assembleText"),

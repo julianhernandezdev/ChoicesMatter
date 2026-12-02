@@ -6,8 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-# "sagas" is tracked but CLI-only until web saga support lands.
-_CLI_ONLY_STORY_DIRS = {"sagas"}
+_CLI_ONLY_STORY_DIRS: set[str] = set()
 
 def _story_paths() -> list[str]:
     return sorted(
@@ -24,6 +23,14 @@ def test_web_manifest_lists_all_bundled_stories() -> None:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 
     assert sorted(item["path"] for item in manifest["stories"]) == _story_paths()
+
+
+def test_web_manifest_includes_saga_chapters() -> None:
+    manifest = json.loads((ROOT / "web" / "stories.json").read_text(encoding="utf-8"))
+    paths = {item["path"] for item in manifest["stories"]}
+
+    assert "stories/sagas/25_census_ch1_bureau.json" in paths
+    assert "stories/sagas/24_saga_ch1_the_bridge.json" in paths
 
 
 def test_github_pages_entrypoint_references_web_player_assets() -> None:
@@ -201,3 +208,40 @@ def test_typewriter_js_decay_resolves_intensity_only_once() -> None:
     decay_section = tw[tw.index("if (item.type === 'resolve-decay')"):tw.index("if (item.type === 'resolve-cascade')")]
     assert "_twCorruptStringRaw(item.span.text" in decay_section
     assert "_twCorruptString(Object.assign" not in decay_section
+
+
+def test_app_js_has_saga_library_layer() -> None:
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    assert 'from "./saga.js"' in app
+    for name in ("menuEntryFor", "visibleLibrary", "renderSagaEntry", "renderAccessibleSagaItem", "openMenuEntry"):
+        assert f"function {name}(" in app, name
+    assert "data-action=\"open-saga\"" in app
+
+
+def test_app_js_has_saga_home_screen() -> None:
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    for name in ("renderSagaHome", "renderAccessibleSagaHome", "leaveRun", "leaveSagaHome", "startChapter"):
+        assert f"function {name}(" in app, name
+    assert "currentScreen === 'saga-home'" in app
+    assert "more to discover" in app
+
+
+def test_app_js_has_saga_replay_lifecycle() -> None:
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    for name in ("replayAtRisk", "renderReplayConfirm", "renderAccessibleReplayConfirm"):
+        assert f"function {name}(" in app, name
+    assert "replayConfirmedPath" in app
+    assert "loadHandoff(" in app
+    assert "Restarting this chapter will erase your progress in" in app
+
+
+def test_app_js_handles_saga_ending_kinds() -> None:
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    for name in (
+        "settleEnding", "renderTransition", "renderAccessibleTransition", "continueChain", "chainAgain",
+    ):
+        assert f"function {name}(" in app, name
+    assert "endingKind(" in app and "CLOSING_LINES" in app
+    assert "writeHandoff(" in app and "buildSeed(" in app
+    css = (ROOT / "web" / "style.css").read_text(encoding="utf-8")
+    assert ".terminal-closing" in css and ".r-closing" in css

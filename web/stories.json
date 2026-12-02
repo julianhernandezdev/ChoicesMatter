@@ -8,12 +8,36 @@
       "path": "stories/awaiting_response.json"
     },
     {
+      "path": "stories/sagas/24_saga_ch1_the_bridge.json",
+      "category": "sagas"
+    },
+    {
+      "path": "stories/sagas/24_saga_ch3_the_last_ferry.json",
+      "category": "sagas"
+    },
+    {
+      "path": "stories/sagas/24_saga_ch2a_the_far_bank.json",
+      "category": "sagas"
+    },
+    {
+      "path": "stories/sagas/24_saga_ch2b_the_skiff.json",
+      "category": "sagas"
+    },
+    {
       "path": "stories/horror/dead_air.json",
       "category": "horror"
     },
     {
       "path": "stories/horror/painted_doors.json",
       "category": "horror"
+    },
+    {
+      "path": "stories/sagas/25_census_ch5_archive_1989.json",
+      "category": "sagas"
+    },
+    {
+      "path": "stories/sagas/25_census_ch1_bureau.json",
+      "category": "sagas"
     },
     {
       "path": "stories/horror/the_cartographers_confession.json",
@@ -39,6 +63,18 @@
     },
     {
       "path": "stories/the_one_eyed_guest.json"
+    },
+    {
+      "path": "stories/sagas/25_census_ch2_regional_office.json",
+      "category": "sagas"
+    },
+    {
+      "path": "stories/sagas/25_census_ch4_the_report.json",
+      "category": "sagas"
+    },
+    {
+      "path": "stories/sagas/25_census_ch3_village.json",
+      "category": "sagas"
     },
     {
       "path": "stories/horror/the_vulture_corridor_v2_1_demo.json",
