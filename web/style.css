@@ -644,7 +644,7 @@ button.showcase-node:hover,
 .showcase-title { color: var(--cm-color-fg-strong); }
 .showcase-start { color: var(--cm-color-success); font-size: var(--cm-size-1); margin-top: var(--cm-space-1); }
 .showcase-tag { margin-top: var(--cm-space-2); }
-.showcase-acc { border: 1px solid var(--cm-color-border); border-top: none; padding: var(--cm-space-2) var(--cm-space-3); }
+.showcase-acc { border: 1px solid var(--cm-color-border); margin-top: var(--cm-space-1); padding: var(--cm-space-2) var(--cm-space-3); }
 .showcase-acc-label { color: var(--cm-color-fg-dim); font-size: var(--cm-size-1); }
 .showcase-acc-text { margin: 0 0 var(--cm-space-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .showcase-map { display: flex; flex-direction: column; gap: var(--cm-space-2); margin: var(--cm-space-3) 0; }
@@ -659,7 +659,7 @@ button.showcase-node:hover,
   .showcase-split { grid-template-columns: 1fr; }
 }
 @media (pointer: coarse) {
-  .showcase-resume, .showcase-pick, .showcase-tag, .showcase-node, .showcase-play { min-height: 44px; }
+  .showcase-resume, .showcase-pick, .showcase-tag, button.showcase-node, .showcase-play { min-height: 44px; }
 }
 
 /* === SHOWCASE (reader) === */

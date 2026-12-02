@@ -6,6 +6,12 @@ All notable changes to Choices Matter, most recent first.
 
 ## [Unreleased]
 
+### Web Home Showcase
+- **Added** A curated showcase on the web library screen: up to four featured stories or sagas, each with a release tag (version and date) that opens a teaser and release notes. A saga shows its chapter map with the player's progress, unreached names hidden; a story shows its found endings
+- **Added** A resume bar for the most recent save (`R`), `I`+number for a pick's details, and `web/showcase.json` to curate the picks
+- **Changed** Featured picks take the first numbers and the list follows; featured top-level stories are not repeated in the list. `0` jumps to the first page only on an empty prompt
+- **Added** `web/showcase.js`, `web/showcaseView.js`, `tests/test_web_showcase.py`
+
 ### Web Design System — Tokens, CRT Theme
 - **Added** `web/tokens.json`, the single source for web colours, type, spacing and component styling, in three tiers (palette → colour roles → components), and `scripts/build_tokens.py`, which generates `web/themes/{terminal,reader,crt}.css`, a reference page `web/themes/tokens.html` and EXPERIMENTAL Godot Theme stubs `godot/themes/cm_*.tres` (`--check` fails on stale output or a failed contrast pair)
 - **Added** CRT phosphor theme for the web player (amber, green, white): monochrome, glow and scanlines (off under reduced motion), endings told apart by border style, inset styles by `[TAG]` prefixes, corrupted spans drawn as redaction bars (`span.cm-corrupt`), story colours quantized to phosphor levels

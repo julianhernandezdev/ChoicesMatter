@@ -350,6 +350,25 @@ Ending color map: `good` → bright green, `bad` → bright red, `neutral` → b
 
 Invalid input is caught and re-prompted in `display.py` — `Engine` never sees bad input.
 
+## Web Home Showcase
+
+The web library screen shows a hand-curated showcase above the numbered list (the CLI picker has none). `web/showcase.json` is `{ "items": [ ... ] }`; array order is display order and the first item is the hero.
+
+| Field | Required | Notes |
+|---|---|---|
+| `saga` / `story` | Exactly one | A `saga_id`, or the `meta.id` of a story that is not a saga chapter |
+| `date` | Yes | `YYYY-MM-DD`, shown as `23 Nov 2026` |
+| `teaser`, `notes` | Yes | Plain text, escaped; line breaks kept. Shown under the release tag |
+| `version` | No | Defaults to the story's `meta.version`, or the entry chapter's for a saga |
+
+Up to four items are shown. An item that does not resolve (unknown id, saga with `problems`, saga chapter listed as `story`, missing field, bad date, repeat) is skipped and named in the `Author tools:` banner under `?debug`. A missing or broken file leaves the plain library plus the resume bar; it never stops the library loading. `tests/test_web_showcase.py` fails if a committed item does not resolve.
+
+`web/showcase.js` is the pure logic (resolution, chapter-map rows, resume choice, input parsing); `web/showcaseView.js` turns a model into terminal or reader HTML; `app.js` builds the model (`homeModel`). Featured picks take numbers `1`–`N` and the list continues from `N+1` on every page; featured top-level entries leave the list, folders keep everything. A pick's number starts the saga's default chapter, or the story. `I`+number selects a pick and toggles its release tag; `R` resumes the most recent save. `0` is "first page" only on an empty prompt. A saga pane's chapter map never puts an unreached chapter's name in the page unless `?debug`.
+
+In reader mode, focus goes to the control last used (`homeFocus`), else the resume button, else the first pick; paging refocuses the list.
+
+---
+
 ## Accessible Mode
 
 The web viewer supports two rendering modes: **terminal mode** (default, existing behaviour) and **reader mode** (light paper theme, semantic HTML, button-driven). The decision of which mode to use is made by `isAccessibleMode()` in `web/app.js` — call it before rendering, not once at boot.
@@ -528,7 +547,7 @@ In web accessible mode, all corruption is stripped and original text is shown. T
 - `settings.json` is gitignored (per-user). `settings.example.json` is committed as a template.
 - Numeric settings are range-limited. A row's `range` in `SETTINGS_SECTIONS` (`src/config.py`) is mirrored by `SETTING_RANGES` in `web/engine.js`; `tests/test_web_engine.py` fails if the two tables differ, or if a default falls outside its own range. Add a ranged row on both sides, and keep the default inside the range. Use time clamps through `config.clamp_setting` / `corruption_timing` (Python) and `clampSetting` / `corruptionTiming` (JS).
 - `tests/test_web.py` runs against the deployed GitHub Pages site, not the local checkout — it cannot verify local `web/` changes. Use the Node-backed tests plus a localhost browser run (serve the repo root; `index.html` is not in `web/`).
-- Sagas run in the web player too. `web/saga.js` is a pure port of `src/saga.py` (graph, ordering, reached/active chapters, stats, completion, `problems`); `endingKind` and `buildSeed` live in `web/engine.js`; chapter-entry seeds are stored at `choices-matter:handoff:<chapter_id>` (`{story_id, from_story, state, timestamp}`, same shape as the CLI file) and `buildProgress` in `web/storage.js` assembles the progress snapshot. `app.js` hides non-entry chapters and shows one `[SAGA]` row where the entry chapter would sit, plus a saga home screen, replay-confirm and chain/transition/`saga_end` endings, each with a terminal and a reader renderer. A saga with `problems`, or a duplicate-`meta.id` file whose saga is not in the graph, shows as a `-ERROR` row that opens an error screen (`renderErrorScreen` / `renderAccessibleErrorScreen`); the saga graph is built in CLI file order (`cliOrder`) so the duplicate-id winner matches the CLI; picker rows stay sorted by title. Author tools are URL params: `?debug` lists every chapter on the saga home, `?seed=key=value,...` (requires `?debug`, same parsing as `parse_seed_arg`) overlays flags on cold saga starts only and is never persisted; a bad `seed` shows an `Author tools: ...` banner on the library. Saga ending fields (`next_story`, `saga_end`) are ignored on stories that are not saga chapters. Shared Python↔JS conformance fixtures are not done yet, so keep `web/saga.js` and `src/saga.py` in step by hand.
+- Sagas run in the web player too. `web/saga.js` is a pure port of `src/saga.py` (graph, ordering, reached/active chapters, stats, completion, `problems`); `endingKind` and `buildSeed` live in `web/engine.js`; chapter-entry seeds are stored at `choices-matter:handoff:<chapter_id>` (`{story_id, from_story, state, timestamp}`, same shape as the CLI file) and `buildProgress` in `web/storage.js` assembles the progress snapshot. `app.js` hides non-entry chapters and shows one `[SAGA]` row where the entry chapter would sit, plus a saga home screen, replay-confirm and chain/transition/`saga_end` endings, each with a terminal and a reader renderer (a featured saga also appears in the **Web Home Showcase**). A saga with `problems`, or a duplicate-`meta.id` file whose saga is not in the graph, shows as a `-ERROR` row that opens an error screen (`renderErrorScreen` / `renderAccessibleErrorScreen`); the saga graph is built in CLI file order (`cliOrder`) so the duplicate-id winner matches the CLI; picker rows stay sorted by title. Author tools are URL params: `?debug` lists every chapter on the saga home, `?seed=key=value,...` (requires `?debug`, same parsing as `parse_seed_arg`) overlays flags on cold saga starts only and is never persisted; a bad `seed` shows an `Author tools: ...` banner on the library. Saga ending fields (`next_story`, `saga_end`) are ignored on stories that are not saga chapters. Shared Python↔JS conformance fixtures are not done yet, so keep `web/saga.js` and `src/saga.py` in step by hand.
 
 ## Exploration Tooling
 
