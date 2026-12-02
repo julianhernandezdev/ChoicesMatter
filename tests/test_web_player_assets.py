@@ -291,3 +291,23 @@ def test_slice1_review_minors() -> None:
         assert f"`{name}()`" in claude, name
     css = (ROOT / "web" / "style.css").read_text(encoding="utf-8")
     assert ".r-page-hint" in css and ".saga-more" in css
+
+
+def test_transition_screen_shows_one_instruction() -> None:
+    """The chapter_transition terminal screen shows one 'to continue' instruction:
+    the tappable chain-continue row, worded like Display.show_chapter_transition.
+    The prompt line falls through to the bare '> ' cursor."""
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    start = app.index("function renderTransition(")
+    body = app[start:app.index("\nfunction ", start + 10)]
+    markup = "".join(l for l in body.splitlines() if not l.strip().startswith("//"))
+    assert markup.count("to continue") == 1
+    assert 'data-action="chain-continue"' in markup
+    assert 'Press <span class="key-fwd">Enter</span> to continue</span>' in markup
+    assert "any key" not in markup.lower()
+    prefix = app[app.index("function promptPrefix("):app.index("function updatePrompt(")]
+    assert "'transition'" not in prefix
+    # Any single key or Enter still continues; reader renderer keeps its Continue button.
+    assert "currentScreen === 'transition' && (key.length === 1 || keyUp === 'ENTER')" in app
+    reader = app[app.index("function renderAccessibleTransition("):]
+    assert 'r-continue-btn">Continue</button>' in reader.split("\nfunction ", 1)[0]
