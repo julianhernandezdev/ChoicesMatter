@@ -6,6 +6,16 @@ All notable changes to Choices Matter, most recent first.
 
 ## [Unreleased]
 
+### Web Design System — Tokens, CRT Theme
+- **Added** `web/tokens.json`, the single source for web colours, type, spacing and component styling, in three tiers (palette → colour roles → components), and `scripts/build_tokens.py`, which generates `web/themes/{terminal,reader,crt}.css`, a reference page `web/themes/tokens.html` and EXPERIMENTAL Godot Theme stubs `godot/themes/cm_*.tres` (`--check` fails on stale output or a failed contrast pair)
+- **Added** CRT phosphor theme for the web player (amber, green, white): monochrome, glow and scanlines (off under reduced motion), endings told apart by border style, inset styles by `[TAG]` prefixes, corrupted spans drawn as redaction bars (`span.cm-corrupt`), story colours quantized to phosphor levels
+- **Added** Theme setting (Display: `auto | terminal | crt-amber | crt-green | crt-white`; `auto` is CRT amber, so existing players without a saved theme see CRT on their next visit) and a session `P` key at the library that cycles the phosphor. Reader mode still wins whenever accessible mode is on
+- **Changed** `web/style.css` uses only `--cm-*` variables: no hex, every `font-size` on a 1.2 rem scale, every margin, padding and gap on a 5-step scale (ch in terminal/CRT, rem in reader; values midway between steps round up). Reader prose is 16px (was 17px); its 10–12px labels are 13.3px
+- **Changed** Themes switch by enabling one generated stylesheet (`web/theme.js`, media toggle so inactive sheets are preloaded) instead of the `body.reader-mode` class; renderers call `useReaderTheme(on)`
+- **Changed** Fonts are self-hosted (`web/fonts/`, IBM Plex Mono and Newsreader, OFL). The page CSP only allows fonts from `'self'`, so the old Google Fonts import never loaded
+- **Fixed** Echo, whisper and memory insets used `opacity: 0.8`, which put echo below 4.5:1; reader `--r-accent` failed AA on the inset background (now `#8f3410`); the reader page navigation was unstyled
+- **Added** `tests/test_design_tokens.py` (drift, contrast, theme parity, token-only `style.css`) and `tests/test_web_themes.py` (story colours, corrupted-span markup, Theme setting and P key, every var `app.js` writes exists in every theme)
+
 ### Story Sync — BOM Files
 - **Fixed** `scripts/sync_stories.py` read stories as plain UTF-8, so a story saved with a BOM failed to parse and was sorted in `web/stories.json` by its filename instead of its title. It now reads `utf-8-sig`, like `StoryLoader.load` (#33)
 - **Added** `tests/test_sync_stories.py`

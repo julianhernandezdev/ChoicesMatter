@@ -1,7 +1,8 @@
 import { createRun, currentView, applySets, commitSettingValue, commitTextSetting, corruptionCount, resolvePlayerName, BUILTIN_PLAYER_NAME, endingKind, buildSeed, CLOSING_LINES } from "./engine.js";
 import { loadSave, writeSave, deleteSave, loadGallery, recordEnding, clearAllProgress, buildProgress, loadHandoff, writeHandoff, deleteHandoff } from "./storage.js";
 import { chapterInfoFromStory, chapterLabelText, buildSagaGraph, sagaLayout, cliOrder, parseAuthorParams } from "./saga.js";
-import { isTypewriterOn, setSessionTw, isTwAnimating, startTypewriter, skipTypewriter, loadTypewriterSettings, saveTypewriterSettings, TYPEWRITER_DEFAULTS } from "./typewriter.js";
+import { applyTheme } from "./theme.js";
+import { isTypewriterOn, setSessionTw, isTwAnimating, startTypewriter, skipTypewriter, loadTypewriterSettings, saveTypewriterSettings, TYPEWRITER_DEFAULTS, THEME_SETTINGS } from "./typewriter.js";
 
 const app = document.getElementById("app");
 const mobileCapture = document.getElementById("mobile-capture");
@@ -11,14 +12,49 @@ const mobileCapture = document.getElementById("mobile-capture");
 var RULE_WIDTH = 74;
 var PANEL_RULE_WIDTH = 70;
 
+// Story colour names (choice.color, node.choice_number_color) -> one --cm-story-* token each.
+// Terminal maps them to hues; CRT quantizes them to phosphor levels (see web/tokens.json).
 var COLOR_MAP = {
-  cyan: 'var(--cyan)', green: 'var(--green)', red: 'var(--red)',
-  yellow: 'var(--yellow)', magenta: 'var(--magenta)', blue: 'var(--blue)',
-  white: 'var(--bright)', dim: 'var(--dim)',
-  bright_red: 'var(--red)', bright_green: 'var(--green)', bright_yellow: 'var(--yellow)',
-  bright_cyan: 'var(--cyan)', bright_magenta: 'var(--magenta)', bright_blue: 'var(--blue)',
-  bright_white: 'var(--bright)',
+  cyan: 'var(--cm-story-cyan)', green: 'var(--cm-story-green)', red: 'var(--cm-story-red)',
+  yellow: 'var(--cm-story-yellow)', magenta: 'var(--cm-story-magenta)', blue: 'var(--cm-story-blue)',
+  white: 'var(--cm-story-white)', dim: 'var(--cm-story-dim)',
+  bright_red: 'var(--cm-story-bright-red)', bright_green: 'var(--cm-story-bright-green)', bright_yellow: 'var(--cm-story-bright-yellow)',
+  bright_cyan: 'var(--cm-story-bright-cyan)', bright_magenta: 'var(--cm-story-bright-magenta)', bright_blue: 'var(--cm-story-bright-blue)',
+  bright_white: 'var(--cm-story-bright-white)',
 };
+
+// --- Theme ---
+
+// Session override from the P key; null = follow the saved Theme setting.
+var sessionTheme = null;
+var P_CYCLE = ['crt-amber', 'crt-green', 'crt-white', 'terminal'];
+
+// The non-reader theme: P-key override, else the Theme setting. "auto" is CRT amber.
+function baseTheme() {
+  var pick = sessionTheme || loadTypewriterSettings().theme;
+  return pick === 'auto' ? 'crt-amber' : pick;
+}
+
+// Every renderer calls this first: reader renderers with true, terminal-DOM renderers with false.
+function useReaderTheme(on) {
+  if (on) { applyTheme('reader'); return; }
+  var pick = baseTheme();
+  if (pick.indexOf('crt-') === 0) applyTheme('crt', pick.slice(4));
+  else applyTheme('terminal');
+}
+
+// P at the library: amber -> green -> white -> terminal -> amber, for this session only.
+function cycleSessionTheme() {
+  var i = P_CYCLE.indexOf(baseTheme());
+  sessionTheme = P_CYCLE[(i + 1) % P_CYCLE.length];
+  if (currentScreen === 'library') renderPicker();
+  else if (currentScreen === 'folder') renderFolder(currentFolder);
+}
+
+function themeLabel() {
+  var pick = baseTheme();
+  return pick.indexOf('crt-') === 0 ? pick.slice(4).toUpperCase() : 'OFF';
+}
 
 // --- Screen state ---
 
@@ -93,10 +129,28 @@ function renderRule(text, colorClass, width) {
   return '<span class="' + cls + '">' + escapeHtml(makeRule(text, w)) + '</span>';
 }
 
+// Relative luminance (WCAG) of a #rgb or #rrggbb colour, or null if it is not one.
+function _hexLuminance(hex) {
+  var m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex);
+  if (!m) return null;
+  var h = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1];
+  var ch = function(i) {
+    var c = parseInt(h.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * ch(0) + 0.7152 * ch(2) + 0.0722 * ch(4);
+}
+
 function resolveColor(name) {
-  if (!name) return 'var(--cyan)';
-  if (name.charAt(0) === '#') return name;
-  return COLOR_MAP[name] || 'var(--cyan)';
+  if (!name) return 'var(--cm-choice-num)';
+  if (name.charAt(0) === '#') {
+    // CRT has no hues: a raw hex becomes the phosphor level nearest its brightness.
+    if (document.documentElement.dataset.theme !== 'crt') return name;
+    var lum = _hexLuminance(name);
+    if (lum === null) return 'var(--cm-choice-num)';
+    return lum < 0.2 ? 'var(--cm-color-fg-dim)' : lum > 0.6 ? 'var(--cm-color-fg-strong)' : 'var(--cm-color-fg)';
+  }
+  return COLOR_MAP[name] || 'var(--cm-choice-num)';
 }
 
 function renderStyledLine(item, extraClass) {
@@ -116,7 +170,10 @@ function renderStyledLine(item, extraClass) {
     cssClass = 'style-whisper'; prefix = '✦ ';
   }
   var cls = [extraClass || '', cssClass].filter(Boolean).join(' ');
-  return '<span class="' + escapeHtml(cls) + '">' + escapeHtml(prefix + (item.text || '')) + '</span>';
+  // The glyph sits in its own span so CRT can hide it in favour of its [TAG] prefix.
+  var glyph = prefix ? '<span class="style-glyph">' + escapeHtml(prefix) + '</span>' : '';
+  var body = item.html != null ? item.html : escapeHtml(item.text || '');
+  return '<span class="' + escapeHtml(cls) + '">' + glyph + body + '</span>';
 }
 
 function debugTag(style) {
@@ -193,6 +250,18 @@ function _assembleText(segments, cfg) {
     if (typeof seg === "string") return seg.replace(/\{pause\}/g, "");
     if (!corruption.enabled || seg.resolve_style) return seg.text;
     return _corruptString(seg, corruption);
+  }).join("");
+}
+
+// Like _assembleText, but returns escaped HTML with each still-corrupted span wrapped in
+// <span class="cm-corrupt"> so the theme can style it (CRT draws a redaction bar).
+function _assembleHtml(segments, cfg) {
+  if (!Array.isArray(segments)) return escapeHtml(segments == null ? '' : String(segments));
+  var corruption = (cfg && cfg.corruption) || {};
+  return segments.map(function(seg) {
+    if (typeof seg === "string") return escapeHtml(seg.replace(/\{pause\}/g, ""));
+    if (!corruption.enabled || seg.resolve_style) return escapeHtml(seg.text);
+    return '<span class="cm-corrupt">' + escapeHtml(_corruptString(seg, corruption)) + '</span>';
   }).join("");
 }
 
@@ -400,7 +469,7 @@ function replayLabels(atRisk) {
 
 function renderReplayConfirm(entry, atRisk) {
   if (isAccessibleMode()) { renderAccessibleReplayConfirm(entry, atRisk); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'replay-confirm';
   replayEntry = entry;
@@ -415,7 +484,7 @@ function renderReplayConfirm(entry, atRisk) {
 }
 
 function renderAccessibleReplayConfirm(entry, atRisk) {
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   pendingInput = '';
   currentScreen = 'replay-confirm';
   replayEntry = entry;
@@ -460,7 +529,7 @@ function leaveRun() {
 function renderSagaHome(sagaId) {
   replayConfirmedPath = null;
   if (isAccessibleMode()) { renderAccessibleSagaHome(sagaId); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'saga-home';
   homeSagaId = sagaId;
@@ -470,7 +539,7 @@ function renderSagaHome(sagaId) {
   var items = d.rows.map(function(r, i) {
     return '<div class="terminal-list-item" data-action="saga-chapter" data-index="' + i + '">' +
       '<span class="item-num">' + (i + 1) + '.</span>' +
-      '<div><div class="item-name">' + HOME_MARKERS[r.state] + ' ' + escapeHtml(r.label) + '</div>' +
+      '<div><div class="item-name"><span class="saga-marker saga-marker-' + r.state + '">' + HOME_MARKERS[r.state] + '</span> ' + escapeHtml(r.label) + '</div>' +
       '<div class="item-meta">' + r.found + '/' + r.total + ' endings</div></div></div>';
   }).join('');
   app.innerHTML =
@@ -492,7 +561,7 @@ function leaveLabel() {
 }
 
 function renderAccessibleSagaHome(sagaId) {
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   pendingInput = '';
   currentScreen = 'saga-home';
   homeSagaId = sagaId;
@@ -535,7 +604,7 @@ function errorReturn() {
 
 function renderErrorScreen(title, message) {
   if (isAccessibleMode()) { renderAccessibleErrorScreen(title, message); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'error';
   errorShown = { title: title, message: message };
@@ -552,7 +621,7 @@ function renderErrorScreen(title, message) {
 }
 
 function renderAccessibleErrorScreen(title, message) {
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   pendingInput = '';
   currentScreen = 'error';
   errorShown = { title: title, message: message };
@@ -596,9 +665,10 @@ var SETTINGS_SECTIONS = [
   {
     id: 'display', label: 'Display',
     preserveOnGlobalReset: false, hasSubscreen: false,
-    defaultKeys: ['page_size'],
+    defaultKeys: ['page_size', 'theme'],
     rows: [
       { key: 'page_size', label: 'Stories per page', type: 'number', unit: '', subsection: 'Display' },
+      { key: 'theme',     label: 'Theme',            type: 'cycle', values: THEME_SETTINGS, subsection: null },
     ],
   },
   {
@@ -761,7 +831,7 @@ function authorBanner(reader) {
 
 function renderPicker() {
   if (isAccessibleMode()) { renderAccessiblePicker(); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'library';
   setPageTitle();
@@ -819,6 +889,7 @@ function renderPicker() {
     '<div class="footer-typewriter">' +
     'T · Typewriter <span class="' + (twOn ? 'tw-state-on' : 'tw-state-off') + '">' + (twOn ? 'ON' : 'OFF') + '</span>' +
     ' &nbsp;&nbsp; A · Accessible mode <span class="' + (isAccessibleMode() ? 'tw-state-on' : 'tw-state-off') + '">' + (isAccessibleMode() ? 'ON' : 'OFF') + '</span>' +
+    ' &nbsp;&nbsp; P · Phosphor <span class="' + (themeLabel() === 'OFF' ? 'tw-state-off' : 'tw-state-on') + '">' + themeLabel() + '</span>' +
     '</div>' +
     '<div class="terminal-prompt-line"></div>' +
     '<button class="mobile-keyboard-btn" data-action="show-keyboard" aria-label="Open keyboard">⌨ Tap to type</button>' +
@@ -828,7 +899,7 @@ function renderPicker() {
 
 function renderFolder(folderName) {
   if (isAccessibleMode()) { renderAccessibleFolder(folderName); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'folder';
   setPageTitle(folderName);
@@ -857,7 +928,7 @@ function renderFolder(folderName) {
 
 function renderResume(entry, skipWarnings) {
   if (isAccessibleMode()) { renderAccessibleResume(entry, skipWarnings); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'resume';
   setPageTitle(storyTitle(entry));
@@ -874,7 +945,7 @@ function renderResume(entry, skipWarnings) {
 
 function renderWarnings(entry, resume) {
   if (isAccessibleMode()) { renderAccessibleWarnings(entry, resume); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'warning';
   setPageTitle(storyTitle(entry));
@@ -907,7 +978,7 @@ function textSettingDisplay(val) {
 
 function renderNamePrompt() {
   if (isAccessibleMode()) { renderAccessibleNamePrompt(); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'name-prompt';
   setPageTitle('Protagonist');
@@ -926,7 +997,7 @@ function renderNamePrompt() {
 }
 
 function renderAccessibleNamePrompt() {
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   currentScreen = 'name-prompt';
   setPageTitle('Protagonist');
   var meta = namePromptEntry.story.meta;
@@ -961,7 +1032,7 @@ function renderAccessibleNamePrompt() {
 
 function renderGame() {
   if (isAccessibleMode()) { renderAccessibleGame(); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   if (!currentRun) { renderLibrary(); return; }
   var view = currentView(currentRun);
@@ -976,16 +1047,16 @@ function renderGame() {
   var cfg = loadTypewriterSettings();
   var beforeInsets = view.insets.before.map(function(inset) {
     var tag = debugMode ? debugTag(inset.style) : '';
-    var item = Object.assign({}, inset, { text: _assembleText(inset.text, cfg) });
+    var item = Object.assign({}, inset, { html: _assembleHtml(inset.text, cfg) });
     return '<span class="terminal-inset">' + renderStyledLine(item, '') + tag + '</span>';
   }).join('');
   var afterInsets = view.insets.after.map(function(inset) {
     var tag = debugMode ? debugTag(inset.style) : '';
-    var item = Object.assign({}, inset, { text: _assembleText(inset.text, cfg) });
+    var item = Object.assign({}, inset, { html: _assembleHtml(inset.text, cfg) });
     return '<span class="terminal-inset">' + renderStyledLine(item, '') + tag + '</span>';
   }).join('');
 
-  var fallbackColor = node.choice_number_color || 'cyan';
+  var fallbackColor = node.choice_number_color || null;
   var choiceHtml = view.choices.map(function(choice, i) {
     var label = choice.obfuscated ? '[REDACTED ██████]' : choice.label;
     var colorVar = resolveColor(choice.color || fallbackColor);
@@ -997,12 +1068,12 @@ function renderGame() {
 
   var beforeOverlays = view.overlays.before.map(function(o) {
     var tag = debugMode ? debugTag(o.style) : '';
-    var ov = Object.assign({}, o, { text: _assembleText(o.text, cfg) });
+    var ov = Object.assign({}, o, { html: _assembleHtml(o.text, cfg) });
     return '<span class="terminal-overlay">' + renderStyledLine(ov, '') + tag + '</span>';
   }).join('');
   var afterOverlays = view.overlays.after.map(function(o) {
     var tag = debugMode ? debugTag(o.style) : '';
-    var ov = Object.assign({}, o, { text: _assembleText(o.text, cfg) });
+    var ov = Object.assign({}, o, { html: _assembleHtml(o.text, cfg) });
     return '<span class="terminal-overlay">' + renderStyledLine(ov, '') + tag + '</span>';
   }).join('');
 
@@ -1038,7 +1109,7 @@ function renderGame() {
     '<span class="terminal-panel-title">' + escapeHtml(makeRule(storyTitle(currentRun.entry), PANEL_RULE_WIDTH)) + '</span>' +
     beforeInsets +
     (view.insets.before.length ? sep : '') +
-    '<div class="terminal-prose" id="prose-text">' + escapeHtml(_assembleText(node.text, cfg)) + '</div>' +
+    '<div class="terminal-prose" id="prose-text">' + _assembleHtml(node.text, cfg) + '</div>' +
     (view.insets.after.length ? sep : '') +
     afterInsets +
     '</div>' +
@@ -1089,7 +1160,7 @@ function chainAgain() {
 
 function renderTerminalLines(items, cls, cfg) {
   return items.map(function(it) {
-    var item = Object.assign({}, it, { text: _assembleText(it.text, cfg) });
+    var item = Object.assign({}, it, { html: _assembleHtml(it.text, cfg) });
     return '<span class="' + cls + '">' + renderStyledLine(item, '') + '</span>';
   }).join('');
 }
@@ -1097,7 +1168,7 @@ function renderTerminalLines(items, cls, cfg) {
 // chapter_transition: a normal story panel, then one keypress instead of the ending screen.
 function renderTransition(view) {
   if (isAccessibleMode()) { renderAccessibleTransition(view); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'transition';
   setPageTitle(storyTitle(currentRun.entry));
@@ -1113,7 +1184,7 @@ function renderTransition(view) {
     '<span class="terminal-panel-title">' + escapeHtml(makeRule(storyTitle(currentRun.entry), PANEL_RULE_WIDTH)) + '</span>' +
     renderTerminalLines(view.insets.before, 'terminal-inset', cfg) +
     (view.insets.before.length ? sep : '') +
-    '<div class="terminal-prose" id="prose-text">' + escapeHtml(_assembleText(node.text, cfg)) + '</div>' +
+    '<div class="terminal-prose" id="prose-text">' + _assembleHtml(node.text, cfg) + '</div>' +
     (view.insets.after.length ? sep : '') +
     renderTerminalLines(view.insets.after, 'terminal-inset', cfg) +
     '</div>' +
@@ -1137,7 +1208,7 @@ function readerInsetHtml(it) {
 }
 
 function renderAccessibleTransition(view) {
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   pendingInput = '';
   currentScreen = 'transition';
   setPageTitle(storyTitle(currentRun.entry));
@@ -1163,7 +1234,7 @@ function renderAccessibleTransition(view) {
 
 function renderEnding(view) {
   if (isAccessibleMode()) { renderAccessibleEnding(view); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'ending';
   setPageTitle(storyTitle(currentRun.entry), 'Ending');
@@ -1175,7 +1246,7 @@ function renderEnding(view) {
   var type = view.node.ending_type || 'neutral';
   var overlays = [].concat(view.overlays.before, view.overlays.after)
     .map(function(o) {
-      var ov = Object.assign({}, o, { text: _assembleText(o.text, cfg) });
+      var ov = Object.assign({}, o, { html: _assembleHtml(o.text, cfg) });
       return '<span class="terminal-overlay">' + renderStyledLine(ov, '') + '</span>';
     })
     .join('');
@@ -1185,8 +1256,8 @@ function renderEnding(view) {
     overlays +
     '<div class="terminal-panel ' + escapeHtml(type) + '">' +
     '<span class="terminal-ending-label ' + escapeHtml(type) + '">' + escapeHtml(makeRule(type.toUpperCase() + ' ENDING', PANEL_RULE_WIDTH)) + '</span>' +
-    '<div class="terminal-prose ending-prose" id="prose-text">' + escapeHtml(_assembleText(view.node.text, cfg)) + '</div>' +
-    '</div>' + closingHtml +
+    '<div class="terminal-prose ending-prose" id="prose-text">' + _assembleHtml(view.node.text, cfg) + '</div>' + closingHtml +
+    '</div>' +
     '<div class="terminal-prompt-line"></div>' +
     '<button class="mobile-keyboard-btn" data-action="show-keyboard" aria-label="Open keyboard">⌨ Tap to type</button>' +
     '</div>';
@@ -1201,7 +1272,7 @@ function renderSettings() {
   var feedbackToShow = resetFeedback;
   resetFeedback = '';
   if (isAccessibleMode()) { renderAccessibleSettings(feedbackToShow); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'settings';
   setPageTitle('Settings');
@@ -1213,6 +1284,7 @@ function renderSettings() {
       pauses: Object.assign({}, s.pauses),
       page_size: s.page_size,
       accessible_mode: s.accessible_mode,
+      theme: s.theme,
       player_name: s.player_name,
       corruption: Object.assign({}, s.corruption),
     };
@@ -1258,7 +1330,7 @@ function renderSettings() {
     '<div class="terminal-list">' + rows + '</div>' +
     '<div class="terminal-footer">' +
     '<div class="footer-hint">Enter a number to edit &middot; <span class="key-fwd">S</span> save &middot; <span class="key-back">X</span> discard &middot; <span class="key-fwd">R</span> reset. Press Enter to confirm.' +
-    (feedbackToShow ? '<div class="reset-feedback" style="color:#6af;margin-top:4px">✓ ' + escapeHtml(feedbackToShow) + '</div>' : '') + '</div>' +
+    (feedbackToShow ? '<div class="reset-feedback">✓ ' + escapeHtml(feedbackToShow) + '</div>' : '') + '</div>' +
     '<div class="terminal-prompt-line"></div>' +
     '<button class="mobile-keyboard-btn" data-action="show-keyboard" aria-label="Open keyboard">⌨ Tap to type</button>' +
     '</div></div>';
@@ -1267,7 +1339,7 @@ function renderSettings() {
 
 function renderSpeedPresets() {
   if (isAccessibleMode()) { renderAccessibleSpeedPresets(); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'settings-speed';
   setPageTitle('Settings');
@@ -1313,7 +1385,7 @@ function renderSpeedPresets() {
 function renderAccessiblePicker() {
   pendingInput = '';
   currentScreen = 'library';
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   setPageTitle();
 
   var folders = {};
@@ -1436,7 +1508,7 @@ function renderAccessibleFolder(folderName) {
   currentScreen = 'folder';
   if (folderName !== currentFolder) currentPage = 0;
   currentFolder = folderName;
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   setPageTitle(folderName);
 
   var folderEntries = visibleLibrary().filter(function(e) { return e.category === folderName; });
@@ -1505,7 +1577,7 @@ function renderAccessibleResume(entry, skipWarnings) {
   currentScreen = 'resume';
   resumeEntry = entry;
   resumeSkipWarnings = skipWarnings;
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   setPageTitle(storyTitle(entry));
 
   var save = loadSave(entry.story.meta.id);
@@ -1513,7 +1585,7 @@ function renderAccessibleResume(entry, skipWarnings) {
     ? 'A previous run is saved at <strong>' + escapeHtml(save.current_node) + '</strong>.'
     : 'Save data could not be read.';
   var saveAge = save && save.timestamp
-    ? '<p class="r-prose" style="color:var(--r-ink-muted);font-size:14px;margin-top:8px">' +
+    ? '<p class="r-prose" style="color:var(--cm-color-fg-dim);font-size:14px;margin-top:8px">' +
       (save.history ? save.history.length : 0) + ' nodes visited</p>'
     : '';
 
@@ -1548,7 +1620,7 @@ function renderAccessibleWarnings(entry, resume) {
   currentScreen = 'warning';
   warningEntry = entry;
   warningResume = resume;
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   setPageTitle(storyTitle(entry));
 
   var warnings = entry.story.meta.warnings || [];
@@ -1584,7 +1656,7 @@ function renderAccessibleGame() {
 
   pendingInput = '';
   currentScreen = 'game';
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   setPageTitle(storyTitle(currentRun.entry));
 
   var node = view.node;
@@ -1710,7 +1782,7 @@ function renderAccessibleGame() {
 function renderAccessibleEnding(view) {
   pendingInput = '';
   currentScreen = 'ending';
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
 
   var kind = settleEnding(view);
   if (kind === 'transition') { renderAccessibleTransition(view); return; }
@@ -1754,7 +1826,7 @@ function renderAccessibleSettings(feedback) {
   sectionDraftSnapshot = null;
   pendingInput = '';
   currentScreen = 'settings';
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   setPageTitle('Settings');
 
   if (!settingsDraft) {
@@ -1763,6 +1835,7 @@ function renderAccessibleSettings(feedback) {
       enabled: s.enabled, delay_ms: s.delay_ms,
       pauses: Object.assign({}, s.pauses),
       page_size: s.page_size, accessible_mode: s.accessible_mode,
+      theme: s.theme,
       player_name: s.player_name,
       corruption: Object.assign({}, s.corruption),
     };
@@ -1808,7 +1881,7 @@ function renderAccessibleSettings(feedback) {
   app.innerHTML =
     '<main class="reader-screen">' +
     '<h1 class="r-page-title">Settings</h1>' +
-    (feedback ? '<p class="r-reset-feedback" role="status" style="color:#6af">&#10003; ' + escapeHtml(feedback) + '</p>' : '') +
+    (feedback ? '<p class="r-reset-feedback" role="status">&#10003; ' + escapeHtml(feedback) + '</p>' : '') +
     '<p class="r-page-sub">Press Enter on a row to edit its value.</p>' +
     '<div class="r-settings" role="list" aria-label="Settings">' + rowsHtml + '</div>' +
     '<div class="r-nav">' +
@@ -1838,7 +1911,7 @@ function renderAccessibleSettings(feedback) {
 function renderAccessibleSpeedPresets() {
   pendingInput = '';
   currentScreen = 'settings-speed';
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   speedCustomEdit = false;
   setPageTitle('Settings');
 
@@ -1877,7 +1950,7 @@ function renderAccessibleSpeedPresets() {
 function renderAccessibleSectionSubscreen(section) {
   pendingInput = '';
   currentScreen = 'settings-section';
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   setPageTitle('Settings – ' + section.label);
 
   if (currentSectionScreen !== section) {
@@ -1951,7 +2024,7 @@ function renderAccessibleSectionSubscreen(section) {
 
 function renderSectionSubscreen(section) {
   if (isAccessibleMode()) { renderAccessibleSectionSubscreen(section); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'settings-section';
   sectionEditRow = null;
@@ -2011,7 +2084,7 @@ function renderSectionSubscreen(section) {
 
 function renderSectionResetConfirm() {
   if (!currentSectionScreen) return;
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'settings-section-reset';
   setPageTitle('Settings – ' + currentSectionScreen.label);
@@ -2032,7 +2105,7 @@ function renderSectionResetConfirm() {
 
 function renderResetSelector() {
   if (isAccessibleMode()) { renderAccessibleResetSelector(); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   pendingInput = '';
   currentScreen = 'settings-reset';
   resetChecked = {};
@@ -2068,7 +2141,7 @@ function renderAccessibleResetSelector() {
   pendingInput = '';
   currentScreen = 'settings-reset';
   resetChecked = {};
-  document.body.classList.add('reader-mode');
+  useReaderTheme(true);
   setPageTitle('Settings – Reset to Defaults');
 
   var resettable = SETTINGS_SECTIONS.filter(function(s) { return !s.preserveOnGlobalReset; });
@@ -2429,6 +2502,7 @@ function handleSubmit(input) {
     if (input === 'q') { window.location.href = 'https://github.com/julianhernandezdev/ChoicesMatter'; return; }
     if (input === 't') { toggleTypewriter(); return; }
     if (input === 'a') { toggleAccessibleMode(); return; }
+    if (input === 'p') { cycleSessionTheme(); return; }
     if (input === 'c') {
       if (confirm('Clear all browser saves and ending progress?')) { clearAllProgress(); renderLibrary(); }
       return;

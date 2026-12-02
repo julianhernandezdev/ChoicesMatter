@@ -54,6 +54,7 @@ def _header_and_library_time(story: dict) -> dict:
         "var app = { innerHTML: '', querySelectorAll: function() { return []; },",
         "  querySelector: function() { return { addEventListener: function() {}, focus: function() {} }; } };",
         "var document = { body: { classList: { add: function() {} } } };",
+        "function useReaderTheme() {}",
         "var pendingInput, currentScreen, lastSaved;",
         "var debugMode = false;",
         "function setPageTitle() {}",

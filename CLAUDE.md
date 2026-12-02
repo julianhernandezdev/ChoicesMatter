@@ -32,6 +32,11 @@ python main.py --debug --seed trust=3,key_taken=true   # author testing: list ev
 ```
 /src                 Python CLI engine package (imported as src.X from main.py and tests/)
 /web                 Browser-based web player — app.js (rendering/UI), engine.js (pure game logic), typewriter.js, storage.js, saga.js (pure saga graph port), style.css
+                       tokens.json        design tokens, source of truth for theme colours, type, spacing, components
+                       themes/            GENERATED from tokens.json: terminal.css, reader.css, crt.css, tokens.html
+                       theme.js           applyTheme(theme, phosphor): makes one theme sheet live (media toggle, not disabled)
+                       fonts/             self-hosted WOFF2 (Plex Mono, Newsreader; OFL) + fonts.css; the CSP allows fonts from 'self' only
+/godot/themes        GENERATED Godot Theme stubs (cm_*.tres) from web/tokens.json; EXPERIMENTAL until the v1.0 signal API
 /stories             Story JSON files — auto-discovered at startup; organized into subfolders:
                        horror/
                        sagas/            (24_saga_*: the four-chapter example saga; 25_census_*: the five-chapter Census saga — playable in the CLI and the web player)
@@ -40,7 +45,7 @@ python main.py --debug --seed trust=3,key_taken=true   # author testing: list ev
                        (subprocess) to exercise web/engine.js directly, so `pytest` alone covers both
 /education           Feature guide docs — one .md per example story + feature-reference.md master index
 /accessibility       WCAG docs: implementation guide, screen reader test scripts, renderer authoring checklist
-/scripts             Developer tools (sync_stories.py, validate_story.py)
+/scripts             Developer tools (sync_stories.py, validate_story.py, build_tokens.py)
 /saves               Auto-generated at runtime — one .save.json + one .gallery.json per story
 settings.json        Gitignored, per-user visual style overrides
 settings.example.json  Committed template
@@ -382,6 +387,14 @@ function isAccessibleMode() {
 - **"Accessible mode" button** — on the accessible library screen, calls `toggleAccessibleMode()`. Same effect.
 - **Settings screen row 9** — cycles `null → true → false → null`. Writes to localStorage on Save.
 
+### Non-reader theme (terminal or CRT)
+
+When reader mode is off, the terminal-DOM renderers use the theme from `baseTheme()` in `web/app.js`: the session override from the **P key** (library only; cycles CRT amber → green → white → terminal, not saved), else the **Theme** setting (Display section; `auto | terminal | crt-amber | crt-green | crt-white`, stored as `theme` in the web settings, validated by `THEME_SETTINGS` in `web/typewriter.js`). `auto` is CRT amber. Reader mode still wins whenever `isAccessibleMode()` is true, so OS reduced-motion or more-contrast users get reader, not CRT. CRT is web-only; the CLI has no equivalent setting.
+
+Story colours (`choice.color`, `choice_number_color`) resolve through `resolveColor` to one `--cm-story-<name>` token per colour name: terminal shows the hue, CRT quantizes plain hues to normal phosphor and `white` / `bright_*` to hot. A raw hex colour passes through in terminal and is quantized by luminance in CRT (< 0.2 dim, > 0.6 hot, else normal). A choice with no story colour uses `--cm-choice-num`.
+
+Corrupted `{corrupt}` spans render inside `<span class="cm-corrupt">` (CRT draws a redaction bar): statically through `_assembleHtml` in `web/app.js`, and during typewriter playback through `paintCorrupt` in `web/typewriter.js`, which every typewriter write goes through. A span with a `resolve_style` loses the wrapper once it reads clean.
+
 ### Dispatch pattern
 
 One line at the top of each terminal renderer:
@@ -389,12 +402,12 @@ One line at the top of each terminal renderer:
 ```js
 function renderGame() {
   if (isAccessibleMode()) { renderAccessibleGame(); return; }
-  document.body.classList.remove('reader-mode');
+  useReaderTheme(false);
   // ... existing terminal code
 }
 ```
 
-Each accessible renderer adds `document.body.classList.add('reader-mode')`. Each terminal renderer removes it.
+Each accessible renderer calls `useReaderTheme(true)`; each terminal renderer calls `useReaderTheme(false)`. That makes `web/themes/reader.css` (or the terminal theme) the live stylesheet via `applyTheme` in `web/theme.js` and sets `data-theme` on `<html>`. `web/style.css` uses only `--cm-*` variables, so a theme never needs its own rules there; `tests/test_design_tokens.py` rejects hex or colour functions in `style.css`.
 
 Naming convention: `render<ScreenName>()` = terminal renderer, `renderAccessible<ScreenName>()` = accessible renderer.
 
@@ -536,6 +549,7 @@ Drop a `.json` file into `/stories/`. No code changes needed.
 
 ## Extension Points
 
+- **Design tokens:** edit `web/tokens.json`, then run `python scripts/build_tokens.py` to regenerate `web/themes/*.css`, `web/themes/tokens.html` and `godot/themes/*.tres` (`--check` exits 1 when any is stale or a contrast pair fails). Three tiers: `palette` (raw hex) → `color` roles → `component`; CSS vars are `--cm-<category>-<role>` (components: `--cm-<component>-<part>`). Every theme must define the same role and component names. Contrast pairs and minimums are declared per theme in `tokens.json`; `tests/test_design_tokens.py` checks drift, contrast, parity and the CRT rules (burn-in is decor only; endings differ by border style). The CRT theme's phosphor colour is chosen by `[data-phosphor=amber|green|white]` on the root element. In `web/style.css`, every `font-size` is a `--cm-size-*` token (1.2 rem scale) and every margin, padding and gap is a `--cm-space-*` token or `0`/`auto` (ch steps in terminal/CRT, rem steps in reader); the terminal's mobile 76ch clamp sits on `:root` (not reader) so the rem tokens shrink with it.
 - **Story validator CLI:** `python scripts/validate_story.py stories/your_story.json` — validates schema, reachability, and dead-ends. Accepts multiple files: `python scripts/validate_story.py stories/**/*.json`. Exit codes: 0 = clean, 1 = errors found, 2 = no arguments. Cross-file saga checks run over the files passed together (pass all of a saga's files at once): graph problems and a colliding exported `visited_X` are errors; dangling `next_story` links, exports nothing sets, flags a chapter needs that no parent provides, and a chapter with no chaining or `saga_end` ending are warnings. `--strict` promotes only dangling links to errors. A lone chapter of a `saga_id` gets one "pass sibling chapters together" warning and skips the dangling, export, missing-flag, `saga_title` and `visited_` checks, but still gets the no-chaining warning. A duplicate saga chapter `meta.id` is always one error naming the id and files.
 - **Multiple save slots:** Change `SaveManager` to accept a slot index; save path becomes `<story_id>.<slot>.save.json`.
 - **Graph branching (convergent nodes):** No engine changes needed — just point multiple `next` values at the same node ID.

@@ -56,15 +56,16 @@ def test_web_player_is_static_and_persists_progress_in_browser() -> None:
 
 
 def test_css_has_terminal_palette() -> None:
-    css = (ROOT / "web" / "style.css").read_text(encoding="utf-8")
-    for token in ("--bg", "--cyan", "--green", "--yellow", "--red", "--panel-border", "--dim"):
+    css = (ROOT / "web" / "themes" / "terminal.css").read_text(encoding="utf-8")
+    for token in ("--cm-color-bg", "--cm-color-accent", "--cm-color-success", "--cm-color-caution",
+                  "--cm-color-danger", "--cm-color-border", "--cm-color-fg-dim"):
         assert token in css, f"Missing CSS variable: {token}"
 
 
 def test_css_has_terminal_column() -> None:
     css = (ROOT / "web" / "style.css").read_text(encoding="utf-8")
     assert "76ch" in css
-    assert "Consolas" in css
+    assert "Consolas" in (ROOT / "web" / "themes" / "terminal.css").read_text(encoding="utf-8")
 
 
 def test_app_js_has_make_rule() -> None:
