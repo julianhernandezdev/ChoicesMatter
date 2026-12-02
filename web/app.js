@@ -1,5 +1,5 @@
 import { createRun, currentView, applySets, commitSettingValue, corruptionCount } from "./engine.js";
-import { loadSave, writeSave, deleteSave, loadGallery, recordEnding, clearAllProgress, buildProgress } from "./storage.js";
+import { loadSave, writeSave, deleteSave, loadGallery, recordEnding, clearAllProgress, buildProgress, loadHandoff, deleteHandoff } from "./storage.js";
 import { chapterInfoFromStory, chapterLabelText, buildSagaGraph, sagaLayout } from "./saga.js";
 import { isTypewriterOn, setSessionTw, isTwAnimating, startTypewriter, skipTypewriter, loadTypewriterSettings, saveTypewriterSettings, TYPEWRITER_DEFAULTS } from "./typewriter.js";
 
@@ -43,6 +43,8 @@ var sectionEditRow = null;
 var speedPresetsReturn = null;
 var resetChecked = {};
 var resetFeedback = '';
+var replayEntry = null;
+var replayConfirmedPath = null; // chapter whose replay-confirm the player already accepted
 var homeSagaId = null; // saga whose home screen the player is inside (null in the plain library)
 var sagaHome = { sagaId: null, listed: [], defaultIndex: 1 };
 
@@ -342,6 +344,60 @@ function startChapter(chapterId) {
   if (entry) startStory(entry, { resume: !!loadSave(chapterId) });
 }
 
+// Downstream chapters (by next_story) that hold a save or a seed: a fresh start erases them.
+function replayAtRisk(entry) {
+  var info = sagaGraph ? sagaGraph.chapter(entry.story.meta.id) : null;
+  if (!info) return [];
+  return Array.from(sagaGraph.descendants(info.storyId)).sort().filter(function(id) {
+    return !!loadSave(id) || !!loadHandoff(id);
+  });
+}
+
+function replayLabels(atRisk) {
+  return atRisk.map(function(id) { return chapterLabelText(sagaGraph.chapter(id)); }).join(', ');
+}
+
+function renderReplayConfirm(entry, atRisk) {
+  if (isAccessibleMode()) { renderAccessibleReplayConfirm(entry, atRisk); return; }
+  document.body.classList.remove('reader-mode');
+  pendingInput = '';
+  currentScreen = 'replay-confirm';
+  replayEntry = entry;
+  setPageTitle(storyTitle(entry));
+  app.innerHTML =
+    '<div class="terminal-screen">' +
+    '<div class="terminal-prose">Restarting this chapter will erase your progress in: ' + escapeHtml(replayLabels(atRisk)) + '.</div>' +
+    '<div class="terminal-prompt-line"></div>' +
+    '<button class="mobile-keyboard-btn" data-action="show-keyboard" aria-label="Open keyboard">\u2328 Tap to type</button>' +
+    '</div>';
+  updatePrompt();
+}
+
+function renderAccessibleReplayConfirm(entry, atRisk) {
+  document.body.classList.add('reader-mode');
+  pendingInput = '';
+  currentScreen = 'replay-confirm';
+  replayEntry = entry;
+  setPageTitle(storyTitle(entry));
+  app.innerHTML =
+    '<main class="reader-screen">' +
+    '<h1 class="r-page-title">Restart this chapter?</h1>' +
+    '<p class="r-prose">Restarting this chapter will erase your progress in: ' + escapeHtml(replayLabels(atRisk)) + '.</p>' +
+    '<div class="r-nav">' +
+    '<button class="r-btn primary r-cancel-btn">Keep my progress</button>' +
+    '<button class="r-btn r-erase-btn">Erase and restart</button>' +
+    '</div>' +
+    '</main>';
+  app.querySelector('.r-cancel-btn').addEventListener('click', leaveRun);
+  app.querySelector('.r-erase-btn').addEventListener('click', confirmReplay);
+  app.querySelector('.r-cancel-btn').focus();
+}
+
+function confirmReplay() {
+  replayConfirmedPath = replayEntry.path;
+  startStory(replayEntry, { resume: false, skipWarnings: true, skipResume: true });
+}
+
 function leaveSagaHome() {
   homeSagaId = null;
   if (currentFolder) renderFolder(currentFolder);
@@ -361,6 +417,7 @@ function leaveRun() {
 }
 
 function renderSagaHome(sagaId) {
+  replayConfirmedPath = null;
   if (isAccessibleMode()) { renderAccessibleSagaHome(sagaId); return; }
   document.body.classList.remove('reader-mode');
   pendingInput = '';
@@ -560,6 +617,7 @@ function promptPrefix() {
     var pn = loadTypewriterSettings().player_name;
     return 'Name' + (pn ? ' [' + escapeHtml(pn) + ']' : '') + ': ';
   }
+  if (currentScreen === 'replay-confirm') return 'Continue? [<span class="key-fwd">Y</span>/<span class="key-back">N</span>]: ';
   if (currentScreen === 'saga-home')      return 'Chapter (Enter for ' + sagaHome.defaultIndex + ', <span class="key-back">B</span> to go back): ';
   if (currentScreen === 'game')           return 'Your choice (or <span class="key-back">Q</span> to menu): ';
   if (currentScreen === 'resume')         return 'Continue? (<span class="key-fwd">C</span> continue &middot; <span class="key-back">N</span> new game): ';
@@ -2010,6 +2068,7 @@ function cancelSectionRowEdit() {
 // --- Library dispatch ---
 
 function renderLibrary() {
+  replayConfirmedPath = null;
   homeSagaId = null;
   currentRun = null;
   lastSaved = '';
@@ -2051,15 +2110,30 @@ function startStory(entry, { resume = false, skipWarnings = false, skipResume = 
     renderResume(entry, skipWarnings);
     return;
   }
-  if (entry.story.meta.name_prompt && !resume && !skipNamePrompt) {
+  const storyId = entry.story.meta.id;
+  // Saga chapters: confirm -> resolve the seed (or name prompt) -> erase downstream progress last.
+  let atRisk = [];
+  let handoff = null;
+  if (!resume && sagaGraph && sagaGraph.chapter(storyId)) {
+    atRisk = replayAtRisk(entry);
+    if (atRisk.length && replayConfirmedPath !== entry.path) {
+      renderReplayConfirm(entry, atRisk);
+      return;
+    }
+    handoff = loadHandoff(storyId);
+  }
+  if (entry.story.meta.name_prompt && !resume && !skipNamePrompt && !handoff) {
     namePromptEntry = entry;
     renderNamePrompt();
     return;
   }
-  const saved = resume ? loadSave(entry.story.meta.id) : null;
-  if (!resume) deleteSave(entry.story.meta.id);
+  const saved = resume ? loadSave(storyId) : null;
+  if (!resume) deleteSave(storyId);
+  atRisk.forEach(function(id) { deleteSave(id); deleteHandoff(id); });
+  replayConfirmedPath = null;
   const resolvedName = playerName !== null ? playerName : loadTypewriterSettings().player_name;
-  currentRun = createRun(entry, saved, { player_name: resolvedName });
+  const initialState = handoff ? Object.assign({}, handoff.state) : { player_name: resolvedName };
+  currentRun = createRun(entry, saved, initialState);
   lastSaved = resume ? "Restored saved progress." : "";
   renderGame();
 }
@@ -2124,6 +2198,7 @@ app.addEventListener('click', function(event) {
 function handleSubmit(input) {
   if (!input) {
     if (currentScreen === 'saga-home') startChapter(sagaHome.listed[sagaHome.defaultIndex - 1]);
+    else if (currentScreen === 'replay-confirm') leaveRun(); // Enter = no
     return;
   }
 
@@ -2151,6 +2226,10 @@ function handleSubmit(input) {
       var fullIdxF = currentPage * psf + (nf - 1);
       openMenuEntry(activeMenuEntries[fullIdxF]);
     }
+
+  } else if (currentScreen === 'replay-confirm') {
+    if (input === 'y') confirmReplay();
+    if (input === 'n') leaveRun();
 
   } else if (currentScreen === 'saga-home') {
     if (input === 'b' || input === 'q') { leaveSagaHome(); return; }

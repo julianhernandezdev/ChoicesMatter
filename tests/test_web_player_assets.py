@@ -224,3 +224,12 @@ def test_app_js_has_saga_home_screen() -> None:
         assert f"function {name}(" in app, name
     assert "currentScreen === 'saga-home'" in app
     assert "more to discover" in app
+
+
+def test_app_js_has_saga_replay_lifecycle() -> None:
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    for name in ("replayAtRisk", "renderReplayConfirm", "renderAccessibleReplayConfirm"):
+        assert f"function {name}(" in app, name
+    assert "replayConfirmedPath" in app
+    assert "loadHandoff(" in app
+    assert "Restarting this chapter will erase your progress in" in app
