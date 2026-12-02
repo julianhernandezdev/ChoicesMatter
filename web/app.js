@@ -1,6 +1,6 @@
 import { createRun, currentView, applySets, commitSettingValue, commitTextSetting, corruptionCount, resolvePlayerName, BUILTIN_PLAYER_NAME, endingKind, buildSeed, CLOSING_LINES } from "./engine.js";
 import { loadSave, writeSave, deleteSave, loadGallery, recordEnding, clearAllProgress, buildProgress, loadHandoff, writeHandoff, deleteHandoff } from "./storage.js";
-import { chapterInfoFromStory, chapterLabelText, buildSagaGraph, sagaLayout, cliOrder } from "./saga.js";
+import { chapterInfoFromStory, chapterLabelText, buildSagaGraph, sagaLayout, cliOrder, parseAuthorParams } from "./saga.js";
 import { isTypewriterOn, setSessionTw, isTwAnimating, startTypewriter, skipTypewriter, loadTypewriterSettings, saveTypewriterSettings, TYPEWRITER_DEFAULTS } from "./typewriter.js";
 
 const app = document.getElementById("app");
@@ -53,6 +53,8 @@ var sagaHome = { sagaId: null, listed: [], defaultIndex: 1 };
 
 let library = [];
 let sagaGraph = null;
+// Browser equivalents of the CLI's --debug / --seed, read once from the query string.
+const authorTools = parseAuthorParams(location.search);
 let sagaLayoutInfo = { anchors: new Map(), hidden: new Set(), duplicates: new Map() };
 let currentRun = null;
 let lastSaved = "";
@@ -358,7 +360,7 @@ var HOME_STATE_WORDS = { active: 'in progress', ready: 'ready to start', finishe
 function sagaHomeData(sagaId) {
   var saga = sagaGraph.sagas.get(sagaId);
   var progress = buildProgress(sagaGraph.chaptersOf(saga));
-  var listed = sagaGraph.reached(saga, progress);
+  var listed = authorTools.debug ? saga.chapters.slice() : sagaGraph.reached(saga, progress);
   var defIdx = listed.indexOf(sagaGraph.defaultChapter(saga, progress));
   var rows = listed.map(function(id) {
     var info = sagaGraph.chapter(id);
@@ -744,6 +746,14 @@ function renderPickerEntry(entry, num) {
     '</div>';
 }
 
+function authorBanner(reader) {
+  if (!authorTools.error) return '';
+  var text = 'Author tools: ' + authorTools.error;
+  return reader
+    ? '<p class="r-author-error" role="alert">' + escapeHtml(text) + '</p>'
+    : '<div class="author-error">' + escapeHtml(text) + '</div>';
+}
+
 function renderPicker() {
   if (isAccessibleMode()) { renderAccessiblePicker(); return; }
   document.body.classList.remove('reader-mode');
@@ -792,6 +802,7 @@ function renderPicker() {
 
   app.innerHTML =
     '<div class="terminal-screen">' +
+    authorBanner(false) +
     '<div class="terminal-title-box">Choices Matter</div>' +
     renderRule('A text adventure engine', 'green') +
     renderRule('Select a Story', 'green') +
@@ -1359,6 +1370,7 @@ function renderAccessiblePicker() {
 
   app.innerHTML =
     '<main class="reader-screen">' +
+    authorBanner(true) +
     '<h1 class="r-page-title">Choices Matter</h1>' +
     '<p class="r-page-sub">Select a story to play.</p>' +
     '<div class="r-section-label" aria-hidden="true">Stories</div>' +
@@ -2322,7 +2334,10 @@ function startStory(entry, { resume = false, skipWarnings = false, skipResume = 
   atRisk.forEach(function(id) { deleteSave(id); deleteHandoff(id); });
   replayConfirmedPath = null;
   const resolvedName = playerName !== null ? playerName : resolvePlayerName('', '', loadTypewriterSettings().player_name);
-  const initialState = handoff ? Object.assign({}, handoff.state) : { player_name: resolvedName };
+  const coldSagaStart = !resume && !handoff && !!(sagaGraph && sagaGraph.chapter(storyId));
+  const initialState = handoff
+    ? Object.assign({}, handoff.state)
+    : Object.assign({ player_name: resolvedName }, coldSagaStart && authorTools.seed ? authorTools.seed : {});
   currentRun = createRun(entry, saved, initialState);
   lastSaved = resume ? "Restored saved progress." : "";
   renderGame();

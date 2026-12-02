@@ -255,3 +255,11 @@ def test_app_js_has_saga_error_rows_and_screen() -> None:
     assert "-ERROR" in app
     assert "cliOrder(" in app
     assert "currentScreen = 'error'" in app
+
+
+def test_app_js_has_author_tools() -> None:
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    assert "parseAuthorParams" in app.split("\n", 5)[2]
+    assert "authorTools" in app
+    assert "Author tools:" in app
+    assert "authorTools.seed" in app and "authorTools.debug" in app
