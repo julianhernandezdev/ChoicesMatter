@@ -2,7 +2,7 @@ import { createRun, currentView, applySets, commitSettingValue, commitTextSettin
 import { loadSave, writeSave, deleteSave, loadGallery, recordEnding, clearAllProgress, buildProgress, loadHandoff, writeHandoff, deleteHandoff } from "./storage.js";
 import { chapterInfoFromStory, chapterLabelText, buildSagaGraph, sagaLayout, cliOrder, parseAuthorParams } from "./saga.js";
 import { resolveShowcase, mapRows, sagaButton, latestSave, isFirstVisit, endingSlots, splitLibrary, parseLibraryInput } from "./showcase.js";
-import { resumeHtml, featuredHtml } from "./showcaseView.js";
+import { resumeHtml, featuredHtml, readerFeaturedHtml } from "./showcaseView.js";
 import { applyTheme } from "./theme.js";
 import { ruleHtml } from "./rule.js";
 import { isTypewriterOn, setSessionTw, isTwAnimating, startTypewriter, skipTypewriter, loadTypewriterSettings, saveTypewriterSettings, TYPEWRITER_DEFAULTS, THEME_SETTINGS } from "./typewriter.js";
@@ -94,6 +94,7 @@ let library = [];
 let showcase = { items: [], errors: [] };
 var homeSelected = 0; // featured pick shown in the showcase pane
 var homeOpen = true;  // its release tag accordion
+var homeFocus = null; // reader mode: selector to refocus after a library re-render
 let sagaGraph = null;
 // Browser equivalents of the CLI's --debug / --seed, read once from the query string.
 const authorTools = parseAuthorParams(location.search);
@@ -1475,21 +1476,11 @@ function renderAccessiblePicker() {
   useReaderTheme(true);
   setPageTitle();
 
-  var folders = {};
-  var rootStories = [];
-  visibleLibrary().forEach(function(entry) {
-    var cat = entry.category || null;
-    if (cat) { if (!folders[cat]) folders[cat] = []; folders[cat].push(entry); }
-    else rootStories.push(entry);
-  });
-
-  var menuEntries = [];
-  rootStories.forEach(function(entry) {
-    menuEntries.push(menuEntryFor(entry));
-  });
-  Object.keys(folders).sort().forEach(function(name) {
-    menuEntries.push({ type: 'folder', name: name });
-  });
+  var menu = libraryMenu();
+  var folders = menu.folders;
+  var menuEntries = menu.entries;
+  var model = homeModel();
+  var featured = model.items.length > 0;
   activeMenuEntries = menuEntries;
 
   var totalPages = getTotalPages(menuEntries);
@@ -1549,7 +1540,9 @@ function renderAccessiblePicker() {
     authorBanner(true) +
     '<h1 class="r-page-title">Choices Matter</h1>' +
     '<p class="r-page-sub">Select a story to play.</p>' +
-    '<div class="r-section-label" aria-hidden="true">Stories</div>' +
+    resumeHtml(model, true) +
+    (featured ? '<div class="r-section-label" aria-hidden="true">Featured</div>' + readerFeaturedHtml(model) : '') +
+    '<div class="r-section-label" aria-hidden="true">' + (featured ? 'All stories' : 'Stories') + '</div>' +
     '<nav aria-label="Story library"><ul class="r-story-list">' + itemsHtml + '</ul></nav>' +
     pageHtml +
     '<div class="r-nav">' +
@@ -1582,11 +1575,14 @@ function renderAccessiblePicker() {
   var a11yBtn = app.querySelector('.r-a11y-btn');
   if (a11yBtn) a11yBtn.addEventListener('click', toggleAccessibleMode);
   var prevBtn = app.querySelector('.r-prev-btn');
-  if (prevBtn) prevBtn.addEventListener('click', function() { changePage(-1); });
+  if (prevBtn) prevBtn.addEventListener('click', function() { homeFocus = '.r-story-btn'; changePage(-1); });
   var nextBtn = app.querySelector('.r-next-btn');
-  if (nextBtn) nextBtn.addEventListener('click', function() { changePage(+1); });
+  if (nextBtn) nextBtn.addEventListener('click', function() { homeFocus = '.r-story-btn'; changePage(+1); });
 
-  var first = app.querySelector('.r-story-btn');
+  var first = (homeFocus && app.querySelector(homeFocus)) ||
+    app.querySelector('[data-action="home-resume"]') ||
+    app.querySelector('[data-action="home-pick"]') ||
+    app.querySelector('.r-story-btn');
   if (first) setTimeout(function() { first.focus(); }, 0);
 }
 
@@ -2448,6 +2444,7 @@ function renderLibrary() {
   debugMode = false;
   homeSelected = 0;
   homeOpen = true;
+  homeFocus = null;
   renderPicker();
 }
 
@@ -2537,10 +2534,9 @@ app.addEventListener('click', function(event) {
   var action = button.dataset.action;
   if (action === 'home-resume') {
     resumeLatest();
-  } else if (action === 'home-pick') {
-    selectFeatured(Number(button.dataset.index), false);
-  } else if (action === 'home-tag') {
-    selectFeatured(Number(button.dataset.index), true);
+  } else if (action === 'home-pick' || action === 'home-tag') {
+    homeFocus = '[data-action="' + action + '"][data-index="' + Number(button.dataset.index) + '"]';
+    selectFeatured(Number(button.dataset.index), action === 'home-tag');
   } else if (action === 'home-play') {
     playFeatured(Number(button.dataset.index));
   } else if (action === 'home-chapter') {

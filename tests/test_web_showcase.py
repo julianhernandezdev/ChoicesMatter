@@ -279,3 +279,23 @@ def test_page_keys_do_not_swallow_a_zero_inside_a_number() -> None:
 def test_showcase_styles_stack_on_narrow_screens() -> None:
     assert ".showcase-split" in CSS and "max-width: 600px" in CSS
     assert "grid-template-columns: 1fr 1.25fr" in CSS
+
+
+def _reader_picker() -> str:
+    return APP[APP.index("function renderAccessiblePicker("):APP.index("function renderAccessibleFolder(")]
+
+
+def test_reader_picker_shows_showcase_and_manages_focus() -> None:
+    body = _reader_picker()
+    assert "readerFeaturedHtml(" in body and "resumeHtml(" in body
+    assert "libraryMenu()" in body and "homeFocus" in body and "startTypewriter" not in body
+
+
+def test_reader_paging_keeps_focus_in_the_list_and_library_visits_reset_it() -> None:
+    assert _reader_picker().count("homeFocus = '.r-story-btn'") == 2
+    assert "homeFocus = null;" in APP[APP.index("function renderLibrary("):APP.index("function toggleTypewriter(")]
+
+
+def test_reader_showcase_styles() -> None:
+    assert ".reader-screen .r-showcase-split" in CSS
+    assert ".reader-screen .r-showcase-pick" in CSS and "min-height: 44px" in CSS[CSS.index(".reader-screen .r-showcase-resume"):]
