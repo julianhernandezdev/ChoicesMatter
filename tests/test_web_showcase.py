@@ -1,0 +1,103 @@
+"""Tests for the home showcase: web/showcase.js and web/showcaseView.js, run via a
+Node subprocess like test_web_saga.py, plus static checks on how app.js uses them."""
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _run(script: str) -> str:
+    result = subprocess.run(
+        ["node", "--input-type=module"],
+        input=script.encode(),
+        capture_output=True,
+        cwd=ROOT,
+        timeout=20,
+    )
+    assert result.returncode == 0, result.stderr.decode()
+    return result.stdout.decode("utf-8").strip()
+
+
+def _json(script: str):
+    return json.loads(_run(script))
+
+
+# The real library, assembled the way loadLibrary() does it.
+_LIB = """
+import fs from 'node:fs';
+import { chapterInfoFromStory, buildSagaGraph, sagaLayout, cliOrder } from './web/saga.js';
+import { resolveShowcase } from './web/showcase.js';
+const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
+  d.isDirectory() ? walk(dir + '/' + d.name) : d.name.endsWith('.json') ? [dir + '/' + d.name] : []);
+const entries = walk('stories').map((path) => ({ path, story: JSON.parse(fs.readFileSync(path, 'utf8')) }));
+const infos = cliOrder(entries).map((e) => chapterInfoFromStory(e.path, e.story));
+const graph = buildSagaGraph(infos);
+const layout = sagaLayout(graph, infos.filter((i) => i.sagaId != null));
+const ok = (o) => ({ date: '2026-11-23', teaser: 't', notes: 'n', ...o });
+const resolve = (raw) => resolveShowcase(raw, entries, graph, layout.duplicates);
+"""
+
+
+def test_format_date() -> None:
+    out = _json("""import {formatDate} from './web/showcase.js';
+console.log(JSON.stringify(['2026-11-23','2026-07-05','2026-02-30','23/11/2026',5,null].map(formatDate)));""")
+    assert out == ["23 Nov 2026", "5 Jul 2026", None, None, None, None]
+
+
+def test_committed_showcase_resolves_completely() -> None:
+    out = _json(_LIB + """const raw = JSON.parse(fs.readFileSync('web/showcase.json','utf8'));
+console.log(JSON.stringify(resolve(raw)));""")
+    assert out["errors"] == []
+    assert [i["title"] for i in out["items"]] == [
+        "The Census of the Dead", "The Last Ferry", "The One-Eyed Guest", "The Cartographer's Confession"]
+    assert out["items"][0]["kind"] == "saga"
+    assert out["items"][0]["path"] == "stories/sagas/25_census_ch1_bureau.json"
+    assert (out["items"][0]["version"], out["items"][0]["date"]) == ("1.0", "23 Nov 2026")
+
+
+def test_bad_items_are_skipped_with_a_reason() -> None:
+    out = _json(_LIB + """console.log(JSON.stringify(resolve({ items: [
+  ok({ story: 'no_such_story' }),
+  ok({ story: 'cotd_1_bureau' }),
+  ok({ story: 'the_one_eyed_guest', saga: 'saga_demo' }),
+  { story: 'the_one_eyed_guest', date: '2026-11-23', notes: 'n' },
+  ok({ story: 'the_one_eyed_guest', date: '2026-02-30' }),
+  'x',
+  ok({ story: 'the_one_eyed_guest', version: '9.9' }),
+  ok({ story: 'the_one_eyed_guest' }),
+] })));""")
+    assert [i["id"] for i in out["items"]] == ["the_one_eyed_guest"]
+    assert out["items"][0]["version"] == "9.9"
+    assert len(out["errors"]) == 7
+    assert "no_such_story" in out["errors"][0] and "#6" in out["errors"][5]
+
+
+def test_wrong_shapes_never_throw() -> None:
+    out = _json(_LIB + """console.log(JSON.stringify(
+  [null, [], {}, { items: 'x' }, { items: [] }].map(resolve)));""")
+    assert all(r["items"] == [] and r["errors"] for r in out)
+
+
+def test_only_first_four_valid_items_are_kept() -> None:
+    out = _json(_LIB + """console.log(JSON.stringify(resolve({ items: [
+  ok({ saga: 'census_of_the_dead' }), ok({ saga: 'saga_demo' }), ok({ story: 'the_one_eyed_guest' }),
+  ok({ story: 'the_cartographers_confession' }), ok({ story: 'the_last_train' }),
+] })));""")
+    assert len(out["items"]) == 4
+    assert out["items"][3]["id"] == "the_cartographers_confession"
+
+
+def test_saga_with_problems_is_skipped() -> None:
+    out = _json("""
+import { buildSagaGraph } from './web/saga.js';
+import { resolveShowcase } from './web/showcase.js';
+const mk = (id) => ({ storyId: id, path: id + '.json', title: id, sagaId: 's', sagaTitle: null,
+  chapterLabel: null, edges: [], sagaEndNodes: new Set(), endingCount: 1, author: '', version: '' });
+const graph = buildSagaGraph([mk('a'), mk('b')]);
+const entries = ['a', 'b'].map((id) => ({ path: id + '.json', story: { meta: { id, saga_id: 's' } } }));
+console.log(JSON.stringify(resolveShowcase(
+  { items: [{ saga: 's', date: '2026-11-23', teaser: 't', notes: 'n' }] }, entries, graph, new Map())));""")
+    assert out["items"] == [] and "s" in out["errors"][0] and "problem" in out["errors"][0]
