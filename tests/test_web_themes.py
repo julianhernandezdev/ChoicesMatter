@@ -206,3 +206,12 @@ def test_every_saga_home_state_has_a_marker_colour_rule() -> None:
     css = (ROOT / "web" / "style.css").read_text(encoding="utf-8")
     for state in (s.strip("'") for s in states):
         assert re.search(rf"\.saga-marker-{state}\s*\{{\s*color: var\(--cm-saga-marker-", css), state
+
+
+def test_terminal_text_with_corruption_goes_through_assemble_html() -> None:
+    # Escaping _assembleText output drops the cm-corrupt wrapper, so CRT cannot draw its bar.
+    # Only reader paths, which strip corruption on purpose, may do that.
+    for line in APP.splitlines():
+        if "escapeHtml(_assembleText(" in line:
+            assert "clean" in line or "enabled: false" in line, line.strip()
+    assert "{ html: _assembleHtml(it.text, cfg) }" in _function("renderTerminalLines")

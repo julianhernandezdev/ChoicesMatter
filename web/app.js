@@ -1160,7 +1160,7 @@ function chainAgain() {
 
 function renderTerminalLines(items, cls, cfg) {
   return items.map(function(it) {
-    var item = Object.assign({}, it, { text: _assembleText(it.text, cfg) });
+    var item = Object.assign({}, it, { html: _assembleHtml(it.text, cfg) });
     return '<span class="' + cls + '">' + renderStyledLine(item, '') + '</span>';
   }).join('');
 }
@@ -1184,7 +1184,7 @@ function renderTransition(view) {
     '<span class="terminal-panel-title">' + escapeHtml(makeRule(storyTitle(currentRun.entry), PANEL_RULE_WIDTH)) + '</span>' +
     renderTerminalLines(view.insets.before, 'terminal-inset', cfg) +
     (view.insets.before.length ? sep : '') +
-    '<div class="terminal-prose" id="prose-text">' + escapeHtml(_assembleText(node.text, cfg)) + '</div>' +
+    '<div class="terminal-prose" id="prose-text">' + _assembleHtml(node.text, cfg) + '</div>' +
     (view.insets.after.length ? sep : '') +
     renderTerminalLines(view.insets.after, 'terminal-inset', cfg) +
     '</div>' +
