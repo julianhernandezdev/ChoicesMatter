@@ -1,5 +1,6 @@
 import { createRun, currentView, applySets, commitSettingValue, corruptionCount } from "./engine.js";
-import { loadSave, writeSave, deleteSave, loadGallery, recordEnding, clearAllProgress } from "./storage.js";
+import { loadSave, writeSave, deleteSave, loadGallery, recordEnding, clearAllProgress, buildProgress } from "./storage.js";
+import { chapterInfoFromStory, buildSagaGraph, sagaLayout } from "./saga.js";
 import { isTypewriterOn, setSessionTw, isTwAnimating, startTypewriter, skipTypewriter, loadTypewriterSettings, saveTypewriterSettings, TYPEWRITER_DEFAULTS } from "./typewriter.js";
 
 const app = document.getElementById("app");
@@ -46,6 +47,8 @@ var resetFeedback = '';
 // --- App state ---
 
 let library = [];
+let sagaGraph = null;
+let sagaLayoutInfo = { anchors: new Map(), hidden: new Set() };
 let currentRun = null;
 let lastSaved = "";
 
@@ -225,6 +228,86 @@ function storyByline(story) {
 
 function findEntry(path) {
   return library.find((entry) => entry.path === path);
+}
+
+// --- Saga library helpers ---
+
+// Library entries minus saga chapters folded into a saga row.
+function visibleLibrary() {
+  return library.filter(function(e) { return !sagaLayoutInfo.hidden.has(e.path); });
+}
+
+function menuEntryFor(entry) {
+  var saga = sagaLayoutInfo.anchors.get(entry.path);
+  return saga ? { type: 'saga', entry: entry, saga: saga } : { type: 'story', entry: entry };
+}
+
+function sagaSummary(saga) {
+  var progress = buildProgress(sagaGraph.chaptersOf(saga));
+  var stats = sagaGraph.stats(saga, progress);
+  return {
+    title: saga.title,
+    resume: saga.chapters.some(function(id) { return progress.saves.has(id); }),
+    complete: sagaGraph.isComplete(saga, progress),
+    moreComing: saga.hasDangling,
+    chaptersReached: stats.chaptersReached,
+    chaptersTotal: stats.chaptersTotal,
+    endingsFound: stats.endingsFound,
+    endingsTotal: stats.endingsTotal,
+  };
+}
+
+function sagaMetaLine(s) {
+  return s.chaptersReached + '/' + s.chaptersTotal + ' chapters \xB7 ' + s.endingsFound + '/' + s.endingsTotal + ' endings';
+}
+
+function renderSagaEntry(me, num) {
+  var s = sagaSummary(me.saga);
+  var byline = storyByline(me.entry.story);
+  var badges = ' <span class="badge-saga">[SAGA]</span>' +
+    (s.resume ? ' <span class="badge-resume">\u25CF RESUME</span>' : '') +
+    (s.complete ? ' <span class="badge-complete">\u2713 Complete</span>' : '') +
+    (s.moreComing ? ' <span class="badge-more">\xB7 more chapters coming</span>' : '');
+  return '<div class="terminal-list-item" data-action="open-saga" data-saga="' + escapeHtml(me.saga.sagaId) + '">' +
+    '<span class="item-num">' + num + '.</span>' +
+    '<div><div class="item-name">' + escapeHtml(s.title) + badges + '</div>' +
+    (byline ? '<div class="item-meta">' + escapeHtml(byline) + '</div>' : '') +
+    '<div class="item-meta">' + sagaMetaLine(s) + '</div></div>' +
+    '</div>';
+}
+
+function renderMenuItem(me, num) {
+  return me.type === 'saga' ? renderSagaEntry(me, num) : renderPickerEntry(me.entry, num);
+}
+
+function renderAccessibleSagaItem(me) {
+  var s = sagaSummary(me.saga);
+  var byline = storyByline(me.entry.story);
+  var ariaLabel = 'Saga: ' + s.title + (byline ? '. ' + byline : '') + '. ' +
+    s.chaptersReached + ' of ' + s.chaptersTotal + ' chapters reached. ' +
+    s.endingsFound + ' of ' + s.endingsTotal + ' endings found.' +
+    (s.resume ? ' Save found.' : '') + (s.complete ? ' Complete.' : '') +
+    (s.moreComing ? ' More chapters coming.' : '');
+  return '<li><button class="r-story-btn" aria-label="' + escapeHtml(ariaLabel) + '">' +
+    '<span class="r-story-name">' + escapeHtml(s.title) +
+    ' <span class="r-badge saga" aria-hidden="true">Saga</span>' +
+    (s.resume ? ' <span class="r-badge resume" aria-hidden="true">&#x25CF; Resume</span>' : '') +
+    (s.complete ? ' <span class="r-badge complete" aria-hidden="true">&#x2713; Complete</span>' : '') +
+    '</span>' +
+    (byline ? '<span class="r-story-meta">' + escapeHtml(byline) + '</span>' : '') +
+    '<span class="r-story-meta">' + sagaMetaLine(s) + (s.moreComing ? ' \xB7 more chapters coming' : '') + '</span>' +
+    '</button></li>';
+}
+
+function openMenuEntry(me) {
+  if (me.type === 'folder') renderFolder(me.name);
+  else if (me.type === 'saga') openSaga(me.saga.sagaId);
+  else startStory(me.entry, { resume: !!loadSave(me.entry.story.meta.id) });
+}
+
+// Replaced by the saga home screen in the next change.
+function openSaga(sagaId) {
+  console.log('open saga', sagaId);
 }
 
 // --- Settings UI helpers ---
@@ -415,7 +498,7 @@ function renderPicker() {
 
   var folders = {};
   var rootStories = [];
-  library.forEach(function(entry) {
+  visibleLibrary().forEach(function(entry) {
     var cat = entry.category || null;
     if (cat) { if (!folders[cat]) folders[cat] = []; folders[cat].push(entry); }
     else rootStories.push(entry);
@@ -424,7 +507,7 @@ function renderPicker() {
   var menuEntries = [];
 
   rootStories.forEach(function(entry) {
-    menuEntries.push({ type: 'story', entry: entry });
+    menuEntries.push(menuEntryFor(entry));
   });
 
   Object.keys(folders).sort().forEach(function(name) {
@@ -444,7 +527,7 @@ function renderPicker() {
             '<div class="item-meta">' + count + ' ' + (count === 1 ? 'story' : 'stories') + '</div></div>' +
             '</div>';
         })(me.name)
-      : renderPickerEntry(me.entry, i + 1);
+      : renderMenuItem(me, i + 1);
   });
 
   var pageHint = totalPages > 1
@@ -479,11 +562,11 @@ function renderFolder(folderName) {
   setPageTitle(folderName);
   if (folderName !== currentFolder) currentPage = 0;
   currentFolder = folderName;
-  var folderEntries = library.filter(function(e) { return e.category === folderName; });
-  activeMenuEntries = folderEntries.map(function(entry) { return { type: 'story', entry: entry }; });
+  var folderEntries = visibleLibrary().filter(function(e) { return e.category === folderName; });
+  activeMenuEntries = folderEntries.map(menuEntryFor);
   var totalPages = getTotalPages(activeMenuEntries);
   var pagedEntries = getPagedEntries(activeMenuEntries);
-  var items = pagedEntries.map(function(me, i) { return renderPickerEntry(me.entry, i + 1); });
+  var items = pagedEntries.map(function(me, i) { return renderMenuItem(me, i + 1); });
   var pageHint = totalPages > 1
     ? '<div class="footer-page-hint">Page ' + (currentPage + 1) + ' of ' + totalPages + '  ·  ↑/↓ or W/D to navigate · 0 for first page</div>'
     : '';
@@ -862,7 +945,7 @@ function renderAccessiblePicker() {
 
   var folders = {};
   var rootStories = [];
-  library.forEach(function(entry) {
+  visibleLibrary().forEach(function(entry) {
     var cat = entry.category || null;
     if (cat) { if (!folders[cat]) folders[cat] = []; folders[cat].push(entry); }
     else rootStories.push(entry);
@@ -870,7 +953,7 @@ function renderAccessiblePicker() {
 
   var menuEntries = [];
   rootStories.forEach(function(entry) {
-    menuEntries.push({ type: 'story', entry: entry });
+    menuEntries.push(menuEntryFor(entry));
   });
   Object.keys(folders).sort().forEach(function(name) {
     menuEntries.push({ type: 'folder', name: name });
@@ -889,6 +972,7 @@ function renderAccessiblePicker() {
         '<span class="r-story-meta">' + count + ' ' + (count === 1 ? 'story' : 'stories') + '</span>' +
         '</button></li>';
     }
+    if (me.type === 'saga') return renderAccessibleSagaItem(me);
     var entry = me.entry;
     var story = entry.story;
     var save = loadSave(story.meta.id);
@@ -950,9 +1034,7 @@ function renderAccessiblePicker() {
   app.querySelectorAll('.r-story-btn').forEach(function(btn, i) {
     btn.addEventListener('click', function() {
       var me = activeMenuEntries[currentPage * getPageSize() + i];
-      if (!me) return;
-      if (me.type === 'folder') renderFolder(me.name);
-      else startStory(me.entry, { resume: !!loadSave(me.entry.story.meta.id) });
+      if (me) openMenuEntry(me);
     });
   });
   var settingsBtn = app.querySelector('.r-settings-btn');
@@ -982,12 +1064,13 @@ function renderAccessibleFolder(folderName) {
   document.body.classList.add('reader-mode');
   setPageTitle(folderName);
 
-  var folderEntries = library.filter(function(e) { return e.category === folderName; });
-  activeMenuEntries = folderEntries.map(function(entry) { return { type: 'story', entry: entry }; });
+  var folderEntries = visibleLibrary().filter(function(e) { return e.category === folderName; });
+  activeMenuEntries = folderEntries.map(menuEntryFor);
   var totalPages = getTotalPages(activeMenuEntries);
   var pagedEntries = getPagedEntries(activeMenuEntries);
 
   var itemsHtml = pagedEntries.map(function(me, i) {
+    if (me.type === 'saga') return renderAccessibleSagaItem(me);
     var entry = me.entry;
     var story = entry.story;
     var save = loadSave(story.meta.id);
@@ -1028,7 +1111,7 @@ function renderAccessibleFolder(folderName) {
   app.querySelectorAll('.r-story-btn').forEach(function(btn, i) {
     btn.addEventListener('click', function() {
       var me = activeMenuEntries[currentPage * getPageSize() + i];
-      if (me) startStory(me.entry, { resume: !!loadSave(me.entry.story.meta.id) });
+      if (me) openMenuEntry(me);
     });
   });
   var prevBtn = app.querySelector('.r-prev-btn');
@@ -1892,6 +1975,8 @@ app.addEventListener('click', function(event) {
   var action = button.dataset.action;
   if (action === 'open-folder') {
     renderFolder(button.dataset.folder);
+  } else if (action === 'open-saga') {
+    openSaga(button.dataset.saga);
   } else if (action === 'pick-story') {
     var entry = findEntry(button.dataset.path);
     if (entry) startStory(entry, { resume: !!loadSave(entry.story.meta.id) });
@@ -1938,8 +2023,7 @@ function handleSubmit(input) {
     var ps = getPageSize();
     if (n >= 1 && n <= Math.min(ps, activeMenuEntries.length - currentPage * ps)) {
       var me = activeMenuEntries[currentPage * ps + (n - 1)];
-      if (me.type === 'folder') renderFolder(me.name);
-      else startStory(me.entry, { resume: !!loadSave(me.entry.story.meta.id) });
+      openMenuEntry(me);
     }
 
   } else if (currentScreen === 'folder') {
@@ -1948,7 +2032,7 @@ function handleSubmit(input) {
     var psf = getPageSize();
     if (nf >= 1 && nf <= Math.min(psf, activeMenuEntries.length - currentPage * psf)) {
       var fullIdxF = currentPage * psf + (nf - 1);
-      startStory(activeMenuEntries[fullIdxF].entry, { resume: !!loadSave(activeMenuEntries[fullIdxF].entry.story.meta.id) });
+      openMenuEntry(activeMenuEntries[fullIdxF]);
     }
 
   } else if (currentScreen === 'resume') {
@@ -2209,6 +2293,9 @@ async function loadLibrary() {
     return { ...item, story: await storyResponse.json() };
   }));
   library = entries.sort((a, b) => storyTitle(a).localeCompare(storyTitle(b)));
+  const infos = library.map((entry) => chapterInfoFromStory(entry.path, entry.story));
+  sagaGraph = buildSagaGraph(infos);
+  sagaLayoutInfo = sagaLayout(sagaGraph);
   renderLibrary();
 }
 

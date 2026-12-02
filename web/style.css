@@ -171,6 +171,9 @@ body {
 
 .badge-warning { color: var(--yellow); }
 .badge-resume  { color: var(--green); }
+.badge-saga    { color: var(--cyan); }
+.badge-complete { color: var(--green); }
+.badge-more    { color: var(--dim); }
 
 /* === CHOICES === */
 .terminal-choices { margin: 0.75ch 0; }
@@ -492,6 +495,8 @@ body.reader-mode {
 .reader-screen .r-badge { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; padding: 2px 8px; border-radius: 2px; vertical-align: 0.18em; }
 .reader-screen .r-badge.resume  { background: var(--r-good-bg);    color: var(--r-good); }
 .reader-screen .r-badge.warning { background: var(--r-neutral-bg); color: var(--r-neutral); }
+.reader-screen .r-badge.saga     { background: var(--r-neutral-bg); color: var(--r-ink); }
+.reader-screen .r-badge.complete { background: var(--r-good-bg);    color: var(--r-good); }
 
 /* --- Nav & utility buttons --- */
 .reader-screen .r-nav {

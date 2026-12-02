@@ -208,3 +208,11 @@ def test_typewriter_js_decay_resolves_intensity_only_once() -> None:
     decay_section = tw[tw.index("if (item.type === 'resolve-decay')"):tw.index("if (item.type === 'resolve-cascade')")]
     assert "_twCorruptStringRaw(item.span.text" in decay_section
     assert "_twCorruptString(Object.assign" not in decay_section
+
+
+def test_app_js_has_saga_library_layer() -> None:
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    assert 'from "./saga.js"' in app
+    for name in ("menuEntryFor", "visibleLibrary", "renderSagaEntry", "renderAccessibleSagaItem", "openMenuEntry"):
+        assert f"function {name}(" in app, name
+    assert "data-action=\"open-saga\"" in app
