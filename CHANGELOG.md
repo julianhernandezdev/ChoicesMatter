@@ -27,9 +27,18 @@ All notable changes to Choices Matter, most recent first.
 - **Added** `Display.show_saga_home`, `prompt_saga_select`, `show_chapter_transition`, `prompt_chapter_transition` (`[C]ontinue / play [A]gain / [M]enu`), `prompt_replay_confirm`
 - **Added** `--seed key=value,...` (requires `--debug`; cold chapter starts only; never persisted); `--debug` lists every chapter on the saga home screen
 - **Added** Cross-file saga validation in `scripts/validate_story.py` (duplicate ids, cycles, entry chapters, `saga_title`, dangling links, exports, flags no chapter provides) and `--strict`, which promotes only dangling `next_story` links to errors
-- **Added** Four-chapter example saga `stories/sagas/24_saga_*.json` (tracked, CLI-only for now — the web manifest skips `sagas/`) and `education/24_chapters_sagas.md`
+- **Added** Four-chapter example saga `stories/sagas/24_saga_*.json` (tracked; the web player runs it too, see *Sagas in the Web Player*) and `education/24_chapters_sagas.md`
 - **Changed** `main.py` picker entries are self-describing (`path` / saga id) instead of relying on list position; `_run_folder_picker` returns the chosen entry
-- **Added** Five-chapter saga *The Census of the Dead* `stories/sagas/25_census_*.json` (CLI-only, like the example saga): a 1937 statistician reconciles a census deficit, with a running `drift` counter, one fork in chapter 4 and eight endings in a 1989 archive hub; covered by `tests/test_census_saga.py`
+- **Added** Five-chapter saga *The Census of the Dead* `stories/sagas/25_census_*.json`: a 1937 statistician reconciles a census deficit, with a running `drift` counter, one fork in chapter 4 and eight endings in a 1989 archive hub; covered by `tests/test_census_saga.py`
+
+### Sagas in the Web Player
+- **Added** Sagas play in the browser, in terminal and reader mode: one `[SAGA]` picker row per saga (`● RESUME`, `X/Y chapters · X/Y endings`, `✓ Complete`, `· more chapters coming`) in place of its chapter rows, a saga home screen, chaining into the next chapter with its seed, `chapter_transition` panels, `End of saga` / `To be continued` closing lines, and the replay confirm that erases downstream progress
+- **Added** `web/saga.js` (pure port of `src/saga.py`), `endingKind` / `buildSeed` / `CLOSING_LINES` in `web/engine.js`, and `loadHandoff` / `writeHandoff` / `deleteHandoff` / `buildProgress` in `web/storage.js`; covered by `tests/test_web_saga.py`
+- **Changed** `stories/sagas/` is no longer skipped by `scripts/sync_stories.py` or `tests/test_web_player_assets.py`; the example saga and the Census saga are in `web/stories.json`
+- **Added** Web saga error rows (`-ERROR`) with an error screen for broken sagas (cycle, several entries, duplicate `meta.id`, and so on) and duplicate-id chapter files, in both modes; the saga graph is built in the CLI's file order, so the duplicate-id winner matches (picker rows stay sorted by title)
+- **Added** Web author tools: `?debug` lists every chapter on the saga home, and `?seed=key=value,...` seeds cold saga starts (requires `?debug`, never persisted); a bad value shows an `Author tools:` banner
+- **Fixed** `next_story` / `saga_end` on a story that is not a saga chapter no longer writes a seed or shows a closing line in the web player
+- **Not yet** Shared Python↔JS conformance fixtures
 
 ### Settings Clamp Parity (Python ↔ Web)
 - **Fixed** The shipped default `scramble_frames: 85` was outside its own settings range (`1–50`), so it could never be re-entered in the CLI. The frames ranges for `scramble_frames` and `resolve_frames` are now `1–200`

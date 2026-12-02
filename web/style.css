@@ -171,6 +171,10 @@ body {
 
 .badge-warning { color: var(--yellow); }
 .badge-resume  { color: var(--green); }
+.badge-saga    { color: var(--cyan); }
+.badge-error   { color: var(--red); }
+.badge-complete { color: var(--green); }
+.badge-more    { color: var(--dim); }
 
 /* === CHOICES === */
 .terminal-choices { margin: 0.75ch 0; }
@@ -494,6 +498,8 @@ body.reader-mode {
 .reader-screen .r-badge { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; padding: 2px 8px; border-radius: 2px; vertical-align: 0.18em; }
 .reader-screen .r-badge.resume  { background: var(--r-good-bg);    color: var(--r-good); }
 .reader-screen .r-badge.warning { background: var(--r-neutral-bg); color: var(--r-neutral); }
+.reader-screen .r-badge.saga     { background: var(--r-neutral-bg); color: var(--r-ink); }
+.reader-screen .r-badge.complete { background: var(--r-good-bg);    color: var(--r-good); }
 
 /* --- Nav & utility buttons --- */
 .reader-screen .r-nav {
@@ -580,3 +586,12 @@ body.reader-mode {
 .reader-screen .r-debug-flags dt { color: var(--r-ink-muted); font-size: 12px; }
 .reader-screen .r-debug-flags dd { color: var(--r-ink); font-size: 12px; margin: 0; font-weight: 600; }
 .reader-screen .r-debug-hint { font-size: 11px; color: var(--r-ink-muted); font-style: italic; margin-top: 6px; }
+
+/* === SAGA ENDINGS === */
+.terminal-closing { display: block; text-align: center; color: var(--dim); margin: 0.6em 0; }
+.reader-screen .r-closing { text-align: center; color: var(--r-ink-muted); font-style: italic; margin: 12px 0; }
+.reader-screen .r-badge.error { background: var(--r-neutral-bg); color: #b00020; }
+.author-error { color: var(--red); margin-bottom: 1ch; }
+.reader-screen .r-author-error { color: #b00020; font-weight: 600; margin: 0 0 12px; }
+.reader-screen .r-page-hint { color: var(--r-ink-muted); font-size: 0.9em; margin: 8px 0 0; }
+.saga-more { margin-top: 1ch; }
