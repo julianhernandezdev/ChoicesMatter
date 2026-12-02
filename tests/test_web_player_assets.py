@@ -6,8 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-# "sagas" is tracked but CLI-only until web saga support lands.
-_CLI_ONLY_STORY_DIRS = {"sagas"}
+_CLI_ONLY_STORY_DIRS: set[str] = set()
 
 def _story_paths() -> list[str]:
     return sorted(
@@ -24,6 +23,14 @@ def test_web_manifest_lists_all_bundled_stories() -> None:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 
     assert sorted(item["path"] for item in manifest["stories"]) == _story_paths()
+
+
+def test_web_manifest_includes_saga_chapters() -> None:
+    manifest = json.loads((ROOT / "web" / "stories.json").read_text(encoding="utf-8"))
+    paths = {item["path"] for item in manifest["stories"]}
+
+    assert "stories/sagas/25_census_ch1_bureau.json" in paths
+    assert "stories/sagas/24_saga_ch1_the_bridge.json" in paths
 
 
 def test_github_pages_entrypoint_references_web_player_assets() -> None:
