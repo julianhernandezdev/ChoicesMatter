@@ -167,3 +167,43 @@ console.log(JSON.stringify({
     ]
     assert out["hidden"] == 7  # 3 + 4 non-entry chapters
     assert out["census"] == "census_of_the_dead"
+
+
+# ---------------------------------------------------------------------------
+# engine.js — ending kinds and seeds
+# ---------------------------------------------------------------------------
+
+_ENGINE = "import { endingKind, buildSeed, CLOSING_LINES } from './web/engine.js';\nconst known = new Set(['next']);\n"
+
+
+def _kind(node: dict) -> str:
+    return _run(_ENGINE + f"console.log(endingKind({json.dumps(node)}, known));")
+
+
+def test_ending_kind_precedence() -> None:
+    assert _kind({"saga_end": True, "next_story": "next"}) == "saga_end"
+    assert _kind({"next_story": "ghost", "chapter_transition": True}) == "dangling"
+    assert _kind({"next_story": "next", "chapter_transition": True}) == "transition"
+    assert _kind({"next_story": "next"}) == "chain"
+    assert _kind({}) == "plain"
+
+
+def test_dangling_kind_has_closing_line_and_no_chain() -> None:
+    out = _json(_ENGINE + """
+console.log(JSON.stringify({ kind: endingKind({ next_story: 'ghost' }, known), closing: CLOSING_LINES }));
+""")
+    assert out["kind"] == "dangling"
+    assert out["closing"] == {"saga_end": "End of saga", "dangling": "To be continued"}
+
+
+def test_build_seed_exports_and_player_name() -> None:
+    out = _json(_ENGINE + """
+const node = { exports: ['trust', 'missing'] };
+console.log(JSON.stringify(buildSeed(node, { trust: 3, player_name: 'Ana', other: 1 })));
+""")
+    assert out == {"trust": 3, "player_name": "Ana"}
+
+
+def test_build_seed_omits_absent_player_name() -> None:
+    out = _json(_ENGINE + "console.log(JSON.stringify(buildSeed({ exports: ['a'] }, { a: false })));")
+    assert out == {"a": False}
