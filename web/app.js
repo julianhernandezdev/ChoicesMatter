@@ -1,5 +1,5 @@
-import { createRun, currentView, applySets, commitSettingValue, corruptionCount } from "./engine.js";
-import { loadSave, writeSave, deleteSave, loadGallery, recordEnding, clearAllProgress, buildProgress, loadHandoff, deleteHandoff } from "./storage.js";
+import { createRun, currentView, applySets, commitSettingValue, corruptionCount, endingKind, buildSeed, CLOSING_LINES } from "./engine.js";
+import { loadSave, writeSave, deleteSave, loadGallery, recordEnding, clearAllProgress, buildProgress, loadHandoff, writeHandoff, deleteHandoff } from "./storage.js";
 import { chapterInfoFromStory, chapterLabelText, buildSagaGraph, sagaLayout } from "./saga.js";
 import { isTypewriterOn, setSessionTw, isTwAnimating, startTypewriter, skipTypewriter, loadTypewriterSettings, saveTypewriterSettings, TYPEWRITER_DEFAULTS } from "./typewriter.js";
 
@@ -43,6 +43,7 @@ var sectionEditRow = null;
 var speedPresetsReturn = null;
 var resetChecked = {};
 var resetFeedback = '';
+var endingNow = null; // {kind, node} for the ending currently on screen
 var replayEntry = null;
 var replayConfirmedPath = null; // chapter whose replay-confirm the player already accepted
 var homeSagaId = null; // saga whose home screen the player is inside (null in the plain library)
@@ -622,6 +623,8 @@ function promptPrefix() {
   if (currentScreen === 'game')           return 'Your choice (or <span class="key-back">Q</span> to menu): ';
   if (currentScreen === 'resume')         return 'Continue? (<span class="key-fwd">C</span> continue &middot; <span class="key-back">N</span> new game): ';
   if (currentScreen === 'warning')        return 'Proceed? (<span class="key-fwd">Y</span> continue &middot; <span class="key-back">N</span> back): ';
+  if (currentScreen === 'transition')     return 'Press <span class="key-fwd">Enter</span> to continue: ';
+  if (currentScreen === 'ending' && endingNow && endingNow.kind === 'chain') return 'Next? (<span class="key-fwd">C</span> continue &middot; <span class="key-back">A</span> play again &middot; <span class="key-back">M</span> menu): ';
   if (currentScreen === 'ending')         return 'Play again? (<span class="key-fwd">Y</span> yes &middot; <span class="key-back">N</span> library): ';
   if (currentScreen === 'settings-speed') return speedCustomEdit ? 'Enter ms (5&ndash;200): ' : '&gt; ';
   if (currentScreen === 'settings-section') return '&gt; ';
@@ -960,14 +963,110 @@ function renderGame() {
   if (isTypewriterOn()) startTypewriter(document.getElementById('prose-text'), node.text);
 }
 
+// --- Saga endings ---
+
+// Ending bookkeeping, done before any prompt so closing the tab loses nothing:
+// gallery record, save delete, and (for chain/transition) the next chapter's seed.
+function settleEnding(view) {
+  var story = currentRun.story;
+  var node = view.node;
+  recordEnding(story, currentRun.nodeId);
+  deleteSave(story.meta.id);
+  var kind = sagaGraph ? endingKind(node, sagaGraph.knownIds) : 'plain';
+  if (kind === 'chain' || kind === 'transition') {
+    writeHandoff(node.next_story, story.meta.id, buildSeed(node, currentRun.state));
+  }
+  endingNow = { kind: kind, node: node };
+  return kind;
+}
+
+function continueChain() {
+  if (!endingNow || !endingNow.node.next_story) return;
+  var targetId = endingNow.node.next_story;
+  var info = sagaGraph.chapter(targetId);
+  var entry = info ? findEntry(info.path) : null;
+  if (!entry) { leaveRun(); return; }
+  startStory(entry, { resume: !!loadSave(targetId) });
+}
+
+// "Play again" at the chain prompt: withdraw the seed just written, then restart this chapter.
+function chainAgain() {
+  if (!endingNow || !endingNow.node.next_story) return;
+  deleteHandoff(endingNow.node.next_story);
+  startStory(currentRun.entry, { resume: false, skipWarnings: true });
+}
+
+function renderTerminalLines(items, cls, cfg) {
+  return items.map(function(it) {
+    var item = Object.assign({}, it, { text: _assembleText(it.text, cfg) });
+    return '<span class="' + cls + '">' + renderStyledLine(item, '') + '</span>';
+  }).join('');
+}
+
+// chapter_transition: a normal story panel, then one keypress instead of the ending screen.
+function renderTransition(view) {
+  document.body.classList.remove('reader-mode');
+  pendingInput = '';
+  currentScreen = 'transition';
+  setPageTitle(storyTitle(currentRun.entry));
+  var cfg = loadTypewriterSettings();
+  var node = view.node;
+  var sceneRule = currentRun.currentScene ? renderRule(currentRun.currentScene, 'green') : '';
+  var sep = '<span class="terminal-separator">' + '\u2500'.repeat(PANEL_RULE_WIDTH) + '</span>';
+  app.innerHTML =
+    '<div class="terminal-screen">' +
+    sceneRule +
+    renderTerminalLines([].concat(view.overlays.before, view.overlays.after), 'terminal-overlay', cfg) +
+    '<div class="terminal-panel">' +
+    '<span class="terminal-panel-title">' + escapeHtml(makeRule(storyTitle(currentRun.entry), PANEL_RULE_WIDTH)) + '</span>' +
+    renderTerminalLines(view.insets.before, 'terminal-inset', cfg) +
+    (view.insets.before.length ? sep : '') +
+    '<div class="terminal-prose" id="prose-text">' + escapeHtml(_assembleText(node.text, cfg)) + '</div>' +
+    (view.insets.after.length ? sep : '') +
+    renderTerminalLines(view.insets.after, 'terminal-inset', cfg) +
+    '</div>' +
+    '<div class="terminal-choice" data-action="chain-continue"><span class="choice-label">Press any key to continue</span></div>' +
+    '<div class="terminal-prompt-line"></div>' +
+    '<button class="mobile-keyboard-btn" data-action="show-keyboard" aria-label="Open keyboard">\u2328 Tap to type</button>' +
+    '</div>';
+  updatePrompt();
+  if (isTypewriterOn()) startTypewriter(document.getElementById('prose-text'), node.text);
+}
+
+function renderAccessibleTransition(view) {
+  document.body.classList.add('reader-mode');
+  pendingInput = '';
+  currentScreen = 'transition';
+  setPageTitle(storyTitle(currentRun.entry));
+  var clean = { corruption: { enabled: false } };
+  var para = function(it, cls) { return '<p class="' + cls + '">' + escapeHtml(_assembleText(it.text, clean)) + '</p>'; };
+  var scene = currentRun.currentScene
+    ? '<p class="r-scene" aria-label="Scene: ' + escapeHtml(currentRun.currentScene) + '">' + escapeHtml(currentRun.currentScene) + '</p>'
+    : '';
+  app.innerHTML =
+    '<main class="reader-screen">' +
+    scene +
+    [].concat(view.overlays.before, view.overlays.after).map(function(o) { return para(o, 'r-overlay'); }).join('') +
+    '<article class="r-panel" aria-label="End of chapter">' +
+    view.insets.before.map(function(i) { return para(i, 'r-inset'); }).join('') +
+    '<p class="r-prose">' + escapeHtml(_assembleText(view.node.text, clean)) + '</p>' +
+    view.insets.after.map(function(i) { return para(i, 'r-inset'); }).join('') +
+    '</article>' +
+    '<div class="r-nav"><button class="r-btn primary r-continue-btn">Continue</button></div>' +
+    '</main>';
+  app.querySelector('.r-continue-btn').addEventListener('click', continueChain);
+  app.querySelector('.r-continue-btn').focus();
+}
+
 function renderEnding(view) {
   if (isAccessibleMode()) { renderAccessibleEnding(view); return; }
   document.body.classList.remove('reader-mode');
   pendingInput = '';
   currentScreen = 'ending';
   setPageTitle(storyTitle(currentRun.entry), 'Ending');
-  recordEnding(currentRun.story, currentRun.nodeId);
-  deleteSave(currentRun.story.meta.id);
+  var kind = settleEnding(view);
+  if (kind === 'transition') { renderTransition(view); return; }
+  var closingHtml = CLOSING_LINES[kind] ? '<span class="terminal-closing">' + escapeHtml(CLOSING_LINES[kind]) + '</span>' : '';
 
   var cfg = loadTypewriterSettings();
   var type = view.node.ending_type || 'neutral';
@@ -984,7 +1083,7 @@ function renderEnding(view) {
     '<div class="terminal-panel ' + escapeHtml(type) + '">' +
     '<span class="terminal-ending-label ' + escapeHtml(type) + '">' + escapeHtml(makeRule(type.toUpperCase() + ' ENDING', PANEL_RULE_WIDTH)) + '</span>' +
     '<div class="terminal-prose ending-prose" id="prose-text">' + escapeHtml(_assembleText(view.node.text, cfg)) + '</div>' +
-    '</div>' +
+    '</div>' + closingHtml +
     '<div class="terminal-prompt-line"></div>' +
     '<button class="mobile-keyboard-btn" data-action="show-keyboard" aria-label="Open keyboard">⌨ Tap to type</button>' +
     '</div>';
@@ -1512,9 +1611,10 @@ function renderAccessibleEnding(view) {
   currentScreen = 'ending';
   document.body.classList.add('reader-mode');
 
-  recordEnding(currentRun.story, currentRun.nodeId);
-  deleteSave(currentRun.story.meta.id);
+  var kind = settleEnding(view);
+  if (kind === 'transition') { renderAccessibleTransition(view); return; }
   setPageTitle(storyTitle(currentRun.entry), 'Ending');
+  var closingHtml = CLOSING_LINES[kind] ? '<p class="r-closing">' + escapeHtml(CLOSING_LINES[kind]) + '</p>' : '';
 
   var type = view.node.ending_type || 'neutral';
   var typeLabel = type.charAt(0).toUpperCase() + type.slice(1) + ' Ending';
@@ -1529,19 +1629,23 @@ function renderAccessibleEnding(view) {
     '<article class="r-panel r-ending ' + escapeHtml(type) + '" aria-label="' + escapeHtml(typeLabel) + ' — story complete">' +
     '<span class="r-ending-label ' + escapeHtml(type) + '" aria-hidden="true">' + escapeHtml(typeLabel) + '</span>' +
     '<p class="r-prose">' + escapeHtml(_assembleText(view.node.text, { corruption: { enabled: false } })) + '</p>' +
-    '</article>' +
+    '</article>' + closingHtml +
     '<div class="r-nav">' +
-    '<button class="r-btn primary r-play-again-btn">Play again</button>' +
+    (kind === 'chain' ? '<button class="r-btn primary r-continue-btn">Continue</button>' : '') +
+    '<button class="r-btn' + (kind === 'chain' ? '' : ' primary') + ' r-play-again-btn">Play again</button>' +
     '<button class="r-btn r-library-btn">Return to library</button>' +
     '</div>' +
     '</main>';
 
   app.querySelector('.r-play-again-btn').addEventListener('click', function() {
-    startStory(currentRun.entry, { resume: false, skipWarnings: true });
+    if (kind === 'chain') chainAgain();
+    else startStory(currentRun.entry, { resume: false, skipWarnings: true });
   });
+  var continueBtn = app.querySelector('.r-continue-btn');
+  if (continueBtn) continueBtn.addEventListener('click', continueChain);
   app.querySelector('.r-library-btn').addEventListener('click', leaveRun);
 
-  app.querySelector('.r-play-again-btn').focus();
+  (continueBtn || app.querySelector('.r-play-again-btn')).focus();
 }
 
 function renderAccessibleSettings(feedback) {
@@ -2161,6 +2265,8 @@ app.addEventListener('click', function(event) {
   var action = button.dataset.action;
   if (action === 'open-folder') {
     renderFolder(button.dataset.folder);
+  } else if (action === 'chain-continue') {
+    continueChain();
   } else if (action === 'saga-chapter') {
     startChapter(sagaHome.listed[Number(button.dataset.index)]);
   } else if (action === 'open-saga') {
@@ -2199,6 +2305,7 @@ function handleSubmit(input) {
   if (!input) {
     if (currentScreen === 'saga-home') startChapter(sagaHome.listed[sagaHome.defaultIndex - 1]);
     else if (currentScreen === 'replay-confirm') leaveRun(); // Enter = no
+    else if (currentScreen === 'ending' && endingNow && endingNow.kind === 'chain') continueChain(); // Enter continues
     return;
   }
 
@@ -2249,6 +2356,11 @@ function handleSubmit(input) {
     var ng = parseInt(input, 10);
     var vg = currentView(currentRun);
     if (ng >= 1 && ng <= vg.choices.length) choose(ng - 1);
+
+  } else if (currentScreen === 'ending' && endingNow && endingNow.kind === 'chain') {
+    if (input === 'c') continueChain();
+    if (input === 'a') chainAgain();
+    if (input === 'm') leaveRun();
 
   } else if (currentScreen === 'ending') {
     if (input === 'y') startStory(currentRun.entry, { resume: false, skipWarnings: true });
@@ -2334,6 +2446,12 @@ document.addEventListener('keydown', function(e) {
   if (isTwAnimating()) {
     e.preventDefault();
     skipTypewriter();
+    return;
+  }
+
+  if (currentScreen === 'transition' && (key.length === 1 || keyUp === 'ENTER')) {
+    e.preventDefault();
+    continueChain();
     return;
   }
 
@@ -2433,6 +2551,12 @@ mobileCapture.addEventListener('input', function() {
 });
 
 mobileCapture.addEventListener('keydown', function(e) {
+  if (currentScreen === 'transition') {
+    e.preventDefault();
+    mobileCapture.value = '';
+    continueChain();
+    return;
+  }
   if (currentScreen === 'settings' && settingsEditRow !== null) {
     if (e.key === 'Enter') {
       e.preventDefault();

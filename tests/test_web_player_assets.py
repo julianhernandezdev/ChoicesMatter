@@ -233,3 +233,15 @@ def test_app_js_has_saga_replay_lifecycle() -> None:
     assert "replayConfirmedPath" in app
     assert "loadHandoff(" in app
     assert "Restarting this chapter will erase your progress in" in app
+
+
+def test_app_js_handles_saga_ending_kinds() -> None:
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    for name in (
+        "settleEnding", "renderTransition", "renderAccessibleTransition", "continueChain", "chainAgain",
+    ):
+        assert f"function {name}(" in app, name
+    assert "endingKind(" in app and "CLOSING_LINES" in app
+    assert "writeHandoff(" in app and "buildSeed(" in app
+    css = (ROOT / "web" / "style.css").read_text(encoding="utf-8")
+    assert ".terminal-closing" in css and ".r-closing" in css
