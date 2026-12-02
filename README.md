@@ -356,7 +356,7 @@ A story can end by handing the player into another story file. Give every chapte
 - `saga_end: true` marks the finale ("End of saga"). An ending with none of these fields is an ordinary dead end.
 - The picker shows one **[SAGA]** row per saga. Selecting it opens a chapter list (the saga home screen) where you can continue or replay; replaying an earlier chapter asks before erasing progress in later ones.
 - Test a late chapter with `python main.py --debug --seed trust=3` (`--debug` lists every chapter of the saga; `--seed` seeds cold chapter starts and is never saved).
-- Sagas run in the CLI only for now; the web player skips `stories/sagas/`.
+- Sagas (multi-chapter stories) play in both the CLI and the web player.
 
 See `stories/sagas/24_saga_*.json` and `education/24_chapters_sagas.md`.
 

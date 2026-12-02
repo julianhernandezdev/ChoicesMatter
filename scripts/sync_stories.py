@@ -19,8 +19,7 @@ ROOT = pathlib.Path(__file__).parent.parent
 STORIES_DIR = ROOT / "stories"
 OUTPUT = ROOT / "web" / "stories.json"
 
-# "sagas" is CLI-only until web saga support lands.
-SKIP_DIRS = {"sagas"}
+SKIP_DIRS: set[str] = set()
 
 
 def story_title(path: pathlib.Path) -> str:

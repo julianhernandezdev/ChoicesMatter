@@ -199,3 +199,10 @@ def test_unknown_saved_theme_falls_back_to_auto() -> None:
 def test_library_p_key_and_footer_hint_are_wired() -> None:
     assert "if (input === 'p') { cycleSessionTheme(); return; }" in APP
     assert "P · Phosphor" in APP
+
+
+def test_every_saga_home_state_has_a_marker_colour_rule() -> None:
+    states = re.findall(r"(\w+|'new'):", _between("var HOME_MARKERS = {", "};"))
+    css = (ROOT / "web" / "style.css").read_text(encoding="utf-8")
+    for state in (s.strip("'") for s in states):
+        assert re.search(rf"\.saga-marker-{state}\s*\{{\s*color: var\(--cm-saga-marker-", css), state
