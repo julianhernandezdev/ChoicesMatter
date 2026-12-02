@@ -60,7 +60,7 @@ If you export `visited_bridge`, the next chapter must not have its own node call
 
 ## In the browser
 
-The web player runs sagas with the same rules: a saga appears as one `[SAGA]` row, its home screen lists the chapters you have reached, and a chaining ending offers Continue / Play again / Menu (a `chapter_transition` ending just waits for a keypress). Progress lives in the browser's localStorage, including the chapter-entry seed. Reader mode has the same screens. The author tools for testing a late chapter (`--debug`, `--seed`) are CLI-only for now.
+The web player runs sagas with the same rules: a saga appears as one `[SAGA]` row, its home screen lists the chapters you have reached, and a chaining ending offers Continue / Play again / Menu (a `chapter_transition` ending just waits for a keypress). Progress lives in the browser's localStorage, including the chapter-entry seed. Reader mode has the same screens. To test a late chapter in the browser, add `?debug` to the page address (every chapter appears on the saga home) and `&seed=key=value,...` to seed a cold start, for example `?debug&seed=trust=3,key_taken=true`. The seed needs `?debug`, applies only to a chapter started fresh with no seed, and is never saved.
 
 ## Testing a late chapter
 

@@ -35,7 +35,10 @@ All notable changes to Choices Matter, most recent first.
 - **Added** Sagas play in the browser, in terminal and reader mode: one `[SAGA]` picker row per saga (`● RESUME`, `X/Y chapters · X/Y endings`, `✓ Complete`, `· more chapters coming`) in place of its chapter rows, a saga home screen, chaining into the next chapter with its seed, `chapter_transition` panels, `End of saga` / `To be continued` closing lines, and the replay confirm that erases downstream progress
 - **Added** `web/saga.js` (pure port of `src/saga.py`), `endingKind` / `buildSeed` / `CLOSING_LINES` in `web/engine.js`, and `loadHandoff` / `writeHandoff` / `deleteHandoff` / `buildProgress` in `web/storage.js`; covered by `tests/test_web_saga.py`
 - **Changed** `stories/sagas/` is no longer skipped by `scripts/sync_stories.py` or `tests/test_web_player_assets.py`; the example saga and the Census saga are in `web/stories.json`
-- **Not yet** Saga error rows in the web picker, web `--debug` / `--seed` equivalents, and shared Python↔JS conformance fixtures
+- **Added** Web saga error rows (`-ERROR`) with an error screen for broken sagas (cycle, several entries, duplicate `meta.id`, and so on) and duplicate-id chapter files, in both modes; the picker follows the CLI's file order
+- **Added** Web author tools: `?debug` lists every chapter on the saga home, and `?seed=key=value,...` seeds cold saga starts (requires `?debug`, never persisted); a bad value shows an `Author tools:` banner
+- **Fixed** `next_story` / `saga_end` on a story that is not a saga chapter no longer writes a seed or shows a closing line in the web player
+- **Not yet** Shared Python↔JS conformance fixtures
 
 ### Settings Clamp Parity (Python ↔ Web)
 - **Fixed** The shipped default `scramble_frames: 85` was outside its own settings range (`1–50`), so it could never be re-entered in the CLI. The frames ranges for `scramble_frames` and `resolve_frames` are now `1–200`
