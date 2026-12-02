@@ -216,3 +216,11 @@ def test_app_js_has_saga_library_layer() -> None:
     for name in ("menuEntryFor", "visibleLibrary", "renderSagaEntry", "renderAccessibleSagaItem", "openMenuEntry"):
         assert f"function {name}(" in app, name
     assert "data-action=\"open-saga\"" in app
+
+
+def test_app_js_has_saga_home_screen() -> None:
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    for name in ("renderSagaHome", "renderAccessibleSagaHome", "leaveRun", "leaveSagaHome", "startChapter"):
+        assert f"function {name}(" in app, name
+    assert "currentScreen === 'saga-home'" in app
+    assert "more to discover" in app

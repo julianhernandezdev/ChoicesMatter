@@ -1,6 +1,6 @@
 import { createRun, currentView, applySets, commitSettingValue, corruptionCount } from "./engine.js";
 import { loadSave, writeSave, deleteSave, loadGallery, recordEnding, clearAllProgress, buildProgress } from "./storage.js";
-import { chapterInfoFromStory, buildSagaGraph, sagaLayout } from "./saga.js";
+import { chapterInfoFromStory, chapterLabelText, buildSagaGraph, sagaLayout } from "./saga.js";
 import { isTypewriterOn, setSessionTw, isTwAnimating, startTypewriter, skipTypewriter, loadTypewriterSettings, saveTypewriterSettings, TYPEWRITER_DEFAULTS } from "./typewriter.js";
 
 const app = document.getElementById("app");
@@ -43,6 +43,8 @@ var sectionEditRow = null;
 var speedPresetsReturn = null;
 var resetChecked = {};
 var resetFeedback = '';
+var homeSagaId = null; // saga whose home screen the player is inside (null in the plain library)
+var sagaHome = { sagaId: null, listed: [], defaultIndex: 1 };
 
 // --- App state ---
 
@@ -305,9 +307,117 @@ function openMenuEntry(me) {
   else startStory(me.entry, { resume: !!loadSave(me.entry.story.meta.id) });
 }
 
-// Replaced by the saga home screen in the next change.
 function openSaga(sagaId) {
-  console.log('open saga', sagaId);
+  renderSagaHome(sagaId);
+}
+
+var HOME_MARKERS = { active: '\u25B6', ready: '\u25CF', finished: '\u2713', 'new': '\xB7' };
+var HOME_STATE_WORDS = { active: 'in progress', ready: 'ready to start', finished: 'finished', 'new': 'new' };
+
+function sagaHomeData(sagaId) {
+  var saga = sagaGraph.sagas.get(sagaId);
+  var progress = buildProgress(sagaGraph.chaptersOf(saga));
+  var listed = sagaGraph.reached(saga, progress);
+  var defIdx = listed.indexOf(sagaGraph.defaultChapter(saga, progress));
+  var rows = listed.map(function(id) {
+    var info = sagaGraph.chapter(id);
+    var found = progress.found[id] ? progress.found[id].size : 0;
+    var state = progress.saves.has(id) ? 'active'
+      : progress.seeds.has(id) ? 'ready'
+      : found > 0 ? 'finished' : 'new';
+    return { id: id, label: chapterLabelText(info), state: state, found: found, total: info.endingCount };
+  });
+  return {
+    saga: saga,
+    listed: listed,
+    rows: rows,
+    defaultIndex: defIdx >= 0 ? defIdx + 1 : 1,
+    more: listed.length < saga.chapters.length,
+  };
+}
+
+function startChapter(chapterId) {
+  var info = sagaGraph.chapter(chapterId);
+  var entry = info ? findEntry(info.path) : null;
+  if (entry) startStory(entry, { resume: !!loadSave(chapterId) });
+}
+
+function leaveSagaHome() {
+  homeSagaId = null;
+  if (currentFolder) renderFolder(currentFolder);
+  else renderPicker();
+}
+
+// Where "back to the library" goes: the saga home when the player came from one.
+function leaveRun() {
+  if (homeSagaId && sagaGraph && sagaGraph.sagas.has(homeSagaId)) {
+    currentRun = null;
+    lastSaved = '';
+    debugMode = false;
+    renderSagaHome(homeSagaId);
+  } else {
+    renderLibrary();
+  }
+}
+
+function renderSagaHome(sagaId) {
+  if (isAccessibleMode()) { renderAccessibleSagaHome(sagaId); return; }
+  document.body.classList.remove('reader-mode');
+  pendingInput = '';
+  currentScreen = 'saga-home';
+  homeSagaId = sagaId;
+  var d = sagaHomeData(sagaId);
+  sagaHome = { sagaId: sagaId, listed: d.listed, defaultIndex: d.defaultIndex };
+  setPageTitle(d.saga.title);
+  var items = d.rows.map(function(r, i) {
+    return '<div class="terminal-list-item" data-action="saga-chapter" data-index="' + i + '">' +
+      '<span class="item-num">' + (i + 1) + '.</span>' +
+      '<div><div class="item-name">' + HOME_MARKERS[r.state] + ' ' + escapeHtml(r.label) + '</div>' +
+      '<div class="item-meta">' + r.found + '/' + r.total + ' endings</div></div></div>';
+  }).join('');
+  app.innerHTML =
+    '<div class="terminal-screen">' +
+    renderRule(d.saga.title, 'green') +
+    '<div class="terminal-list">' + items + '</div>' +
+    (d.more ? '<div class="item-meta saga-more">\u2026more to discover</div>' : '') +
+    '<div class="terminal-footer">' +
+    '<div class="footer-hint">Enter a number, or press Enter for the highlighted chapter. <span class="key-back">B</span> to go back.</div>' +
+    '<div class="terminal-prompt-line"></div>' +
+    '<button class="mobile-keyboard-btn" data-action="show-keyboard" aria-label="Open keyboard">\u2328 Tap to type</button>' +
+    '</div></div>';
+  updatePrompt();
+}
+
+function renderAccessibleSagaHome(sagaId) {
+  document.body.classList.add('reader-mode');
+  pendingInput = '';
+  currentScreen = 'saga-home';
+  homeSagaId = sagaId;
+  var d = sagaHomeData(sagaId);
+  sagaHome = { sagaId: sagaId, listed: d.listed, defaultIndex: d.defaultIndex };
+  setPageTitle(d.saga.title);
+  var items = d.rows.map(function(r) {
+    var ariaLabel = r.label + ', ' + HOME_STATE_WORDS[r.state] + '. ' + r.found + ' of ' + r.total + ' endings found.';
+    return '<li><button class="r-story-btn" aria-label="' + escapeHtml(ariaLabel) + '">' +
+      '<span class="r-story-name">' + escapeHtml(r.label) + '</span>' +
+      '<span class="r-story-meta">' + escapeHtml(HOME_STATE_WORDS[r.state]) + ' \xB7 ' + r.found + '/' + r.total + ' endings</span>' +
+      '</button></li>';
+  }).join('');
+  app.innerHTML =
+    '<main class="reader-screen">' +
+    '<h1 class="r-page-title">' + escapeHtml(d.saga.title) + '</h1>' +
+    '<p class="r-page-sub">Choose a chapter to play.</p>' +
+    '<nav aria-label="Chapters"><ul class="r-story-list">' + items + '</ul></nav>' +
+    (d.more ? '<p class="r-page-hint">\u2026more to discover</p>' : '') +
+    '<div class="r-nav"><button class="r-btn ghost r-back-btn">&#8592; Back</button></div>' +
+    '</main>';
+  app.querySelectorAll('.r-story-btn').forEach(function(btn, i) {
+    btn.addEventListener('click', function() { startChapter(d.listed[i]); });
+  });
+  app.querySelector('.r-back-btn').addEventListener('click', leaveSagaHome);
+  var buttons = app.querySelectorAll('.r-story-btn');
+  var target = buttons[d.defaultIndex - 1] || buttons[0];
+  if (target) target.focus();
 }
 
 // --- Settings UI helpers ---
@@ -450,6 +560,7 @@ function promptPrefix() {
     var pn = loadTypewriterSettings().player_name;
     return 'Name' + (pn ? ' [' + escapeHtml(pn) + ']' : '') + ': ';
   }
+  if (currentScreen === 'saga-home')      return 'Chapter (Enter for ' + sagaHome.defaultIndex + ', <span class="key-back">B</span> to go back): ';
   if (currentScreen === 'game')           return 'Your choice (or <span class="key-back">Q</span> to menu): ';
   if (currentScreen === 'resume')         return 'Continue? (<span class="key-fwd">C</span> continue &middot; <span class="key-back">N</span> new game): ';
   if (currentScreen === 'warning')        return 'Proceed? (<span class="key-fwd">Y</span> continue &middot; <span class="key-back">N</span> back): ';
@@ -693,7 +804,7 @@ function renderAccessibleNamePrompt() {
     }
     startStory(namePromptEntry, { resume: false, skipWarnings: true, skipNamePrompt: true, playerName: resolvedName });
   });
-  app.querySelector('.r-back-btn').addEventListener('click', renderLibrary);
+  app.querySelector('.r-back-btn').addEventListener('click', leaveRun);
 }
 
 function renderGame() {
@@ -1162,7 +1273,7 @@ function renderAccessibleResume(entry, skipWarnings) {
   app.querySelector('.r-new-btn').addEventListener('click', function() {
     startStory(resumeEntry, { resume: false, skipWarnings: resumeSkipWarnings, skipResume: true });
   });
-  app.querySelector('.r-back-btn').addEventListener('click', renderLibrary);
+  app.querySelector('.r-back-btn').addEventListener('click', leaveRun);
 
   app.querySelector('.r-continue-btn').focus();
 }
@@ -1196,7 +1307,7 @@ function renderAccessibleWarnings(entry, resume) {
   app.querySelector('.r-proceed-btn').addEventListener('click', function() {
     startStory(warningEntry, { resume: warningResume, skipWarnings: true });
   });
-  app.querySelector('.r-back-btn').addEventListener('click', renderLibrary);
+  app.querySelector('.r-back-btn').addEventListener('click', leaveRun);
 
   app.querySelector('.r-proceed-btn').focus();
 }
@@ -1322,7 +1433,7 @@ function renderAccessibleGame() {
   app.querySelectorAll('.r-choice-btn').forEach(function(btn, i) {
     btn.addEventListener('click', function() { choose(i); });
   });
-  app.querySelector('.r-back-btn').addEventListener('click', renderLibrary);
+  app.querySelector('.r-back-btn').addEventListener('click', leaveRun);
   app.querySelector('.r-save-btn').addEventListener('click', function() {
     if (currentRun) {
       lastSaved = writeSave(currentRun.story, currentRun);
@@ -1370,7 +1481,7 @@ function renderAccessibleEnding(view) {
   app.querySelector('.r-play-again-btn').addEventListener('click', function() {
     startStory(currentRun.entry, { resume: false, skipWarnings: true });
   });
-  app.querySelector('.r-library-btn').addEventListener('click', renderLibrary);
+  app.querySelector('.r-library-btn').addEventListener('click', leaveRun);
 
   app.querySelector('.r-play-again-btn').focus();
 }
@@ -1899,6 +2010,7 @@ function cancelSectionRowEdit() {
 // --- Library dispatch ---
 
 function renderLibrary() {
+  homeSagaId = null;
   currentRun = null;
   lastSaved = '';
   currentFolder = null;
@@ -1975,6 +2087,8 @@ app.addEventListener('click', function(event) {
   var action = button.dataset.action;
   if (action === 'open-folder') {
     renderFolder(button.dataset.folder);
+  } else if (action === 'saga-chapter') {
+    startChapter(sagaHome.listed[Number(button.dataset.index)]);
   } else if (action === 'open-saga') {
     openSaga(button.dataset.saga);
   } else if (action === 'pick-story') {
@@ -2008,7 +2122,10 @@ app.addEventListener('click', function(event) {
 });
 
 function handleSubmit(input) {
-  if (!input) return;
+  if (!input) {
+    if (currentScreen === 'saga-home') startChapter(sagaHome.listed[sagaHome.defaultIndex - 1]);
+    return;
+  }
 
   if (currentScreen === 'library') {
     if (input === 'q') { window.location.href = 'https://github.com/julianhernandezdev/ChoicesMatter'; return; }
@@ -2035,23 +2152,28 @@ function handleSubmit(input) {
       openMenuEntry(activeMenuEntries[fullIdxF]);
     }
 
+  } else if (currentScreen === 'saga-home') {
+    if (input === 'b' || input === 'q') { leaveSagaHome(); return; }
+    var nh = parseInt(input, 10);
+    if (nh >= 1 && nh <= sagaHome.listed.length) startChapter(sagaHome.listed[nh - 1]);
+
   } else if (currentScreen === 'resume') {
     if (input === 'c') startStory(resumeEntry, { resume: true,  skipWarnings: resumeSkipWarnings, skipResume: true });
     if (input === 'n') startStory(resumeEntry, { resume: false, skipWarnings: resumeSkipWarnings, skipResume: true });
 
   } else if (currentScreen === 'warning') {
     if (input === 'y') startStory(warningEntry, { resume: warningResume, skipWarnings: true });
-    if (input === 'n') renderLibrary();
+    if (input === 'n') leaveRun();
 
   } else if (currentScreen === 'game') {
-    if (input === 'q') { renderLibrary(); return; }
+    if (input === 'q') { leaveRun(); return; }
     var ng = parseInt(input, 10);
     var vg = currentView(currentRun);
     if (ng >= 1 && ng <= vg.choices.length) choose(ng - 1);
 
   } else if (currentScreen === 'ending') {
     if (input === 'y') startStory(currentRun.entry, { resume: false, skipWarnings: true });
-    if (input === 'n') renderLibrary();
+    if (input === 'n') leaveRun();
 
   } else if (currentScreen === 'settings') {
     if (input === 'x') { renderLibrary(); return; }
@@ -2138,7 +2260,7 @@ document.addEventListener('keydown', function(e) {
 
   if (currentScreen === 'name-prompt' && keyUp === 'ESCAPE') {
     pendingInput = '';
-    renderLibrary();
+    leaveRun();
     return;
   }
 
