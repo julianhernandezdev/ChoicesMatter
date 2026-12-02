@@ -32,6 +32,9 @@ python main.py --debug --seed trust=3,key_taken=true   # author testing: list ev
 ```
 /src                 Python CLI engine package (imported as src.X from main.py and tests/)
 /web                 Browser-based web player — app.js (rendering/UI), engine.js (pure game logic), typewriter.js, storage.js, style.css
+                       tokens.json        design tokens, source of truth for theme colours, type, spacing, components
+                       themes/            GENERATED from tokens.json: terminal.css, reader.css, crt.css, tokens.html (not yet linked from index.html)
+/godot/themes        GENERATED Godot Theme stubs (cm_*.tres) from web/tokens.json; EXPERIMENTAL until the v1.0 signal API
 /stories             Story JSON files — auto-discovered at startup; organized into subfolders:
                        horror/
                        sagas/            (24_saga_*: the four-chapter example saga — tracked, CLI-only for now)
@@ -40,7 +43,7 @@ python main.py --debug --seed trust=3,key_taken=true   # author testing: list ev
                        (subprocess) to exercise web/engine.js directly, so `pytest` alone covers both
 /education           Feature guide docs — one .md per example story + feature-reference.md master index
 /accessibility       WCAG docs: implementation guide, screen reader test scripts, renderer authoring checklist
-/scripts             Developer tools (sync_stories.py, validate_story.py)
+/scripts             Developer tools (sync_stories.py, validate_story.py, build_tokens.py)
 /saves               Auto-generated at runtime — one .save.json + one .gallery.json per story
 settings.json        Gitignored, per-user visual style overrides
 settings.example.json  Committed template
@@ -532,6 +535,7 @@ Drop a `.json` file into `/stories/`. No code changes needed.
 
 ## Extension Points
 
+- **Design tokens:** edit `web/tokens.json`, then run `python scripts/build_tokens.py` to regenerate `web/themes/*.css`, `web/themes/tokens.html` and `godot/themes/*.tres` (`--check` exits 1 when any is stale or a contrast pair fails). Three tiers: `palette` (raw hex) → `color` roles → `component`; CSS vars are `--cm-<category>-<role>` (components: `--cm-<component>-<part>`). Every theme must define the same role and component names. Contrast pairs and minimums are declared per theme in `tokens.json`; `tests/test_design_tokens.py` checks drift, contrast, parity and the CRT rules (burn-in is decor only; endings differ by border style). The CRT theme's phosphor colour is chosen by `[data-phosphor=amber|green|white]` on the root element.
 - **Story validator CLI:** `python scripts/validate_story.py stories/your_story.json` — validates schema, reachability, and dead-ends. Accepts multiple files: `python scripts/validate_story.py stories/**/*.json`. Exit codes: 0 = clean, 1 = errors found, 2 = no arguments. Cross-file saga checks run over the files passed together (pass all of a saga's files at once): graph problems and a colliding exported `visited_X` are errors; dangling `next_story` links, exports nothing sets, flags a chapter needs that no parent provides, and a chapter with no chaining or `saga_end` ending are warnings. `--strict` promotes only dangling links to errors. A lone chapter of a `saga_id` gets one "pass sibling chapters together" warning and skips the dangling, export, missing-flag, `saga_title` and `visited_` checks, but still gets the no-chaining warning. A duplicate saga chapter `meta.id` is always one error naming the id and files.
 - **Multiple save slots:** Change `SaveManager` to accept a slot index; save path becomes `<story_id>.<slot>.save.json`.
 - **Graph branching (convergent nodes):** No engine changes needed — just point multiple `next` values at the same node ID.
