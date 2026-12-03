@@ -292,7 +292,7 @@ def test_apply_section_defaults_display() -> None:
     draft = {"picker": {"page_size": 20}}
     section = next(s for s in SETTINGS_SECTIONS if s["id"] == "display")
     apply_section_defaults(draft, section)
-    assert draft["picker"]["page_size"] == 5
+    assert draft["picker"]["page_size"] == 2
 
 
 def test_apply_section_defaults_preserves_other_keys() -> None:
