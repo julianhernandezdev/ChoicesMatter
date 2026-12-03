@@ -33,7 +33,7 @@ The maintainer reviews both lanes regularly. Promising issues get graduated into
 Before opening a code PR:
 1. **Check first** — if the feature isn't in `SUGGESTIONS.md` under Accepted or an open issue, a code PR is likely to be closed without review. Get the idea accepted first.
 2. **One thing per PR** — one feature or fix, not a bundle. Large refactors should be discussed in an issue before any code is written.
-3. **Tests required** — run `python -m pytest --ignore tests/test_web.py` before opening (the same command CI runs; Node.js must be installed for the web tests). It must pass clean. New behaviour needs new tests; see the existing test files in `/tests/` for patterns. Setup steps are in the README under [Install](README.md#install).
+3. **Tests required** — run `python -m pytest` before opening (the same command CI runs; Node.js must be installed for the web engine tests, and `tests/test_web.py` needs `pip install -r requirements-dev.txt` plus `python -m playwright install chromium`, otherwise it is skipped; `--ignore tests/test_web.py` gives the fast no-browser run). It must pass clean. New behaviour needs new tests; see the existing test files in `/tests/` for patterns. Setup steps are in the README under [Install](README.md#install).
 4. **Follow existing conventions** — read `CLAUDE.md` for engine architecture, story format rules, and the display/config boundary. The short version: story content never belongs in code, `rich` is only imported in `display.py`, validation fails fast at load time.
 5. **No speculative additions** — don't add error handling, abstractions, or features beyond what the PR description says it does.
 

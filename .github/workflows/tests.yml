@@ -44,10 +44,19 @@ jobs:
           node-version: 22
 
       - name: Install what the game needs
-        run: python -m pip install -r requirements.txt
+        run: python -m pip install -r requirements-dev.txt
 
-      # tests/test_web.py is left out on purpose. It needs a real browser and it
-      # tests the published site instead of this copy of the code, so it cannot
-      # tell us anything about a pull request (see BACKLOG.md).
+      # tests/test_web.py drives the web player in a real browser against a
+      # local server that serves this checkout. Linux also needs the system
+      # libraries the browser links against.
+      - name: Install the test browser
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            python -m playwright install --with-deps chromium
+          else
+            python -m playwright install chromium
+          fi
+
       - name: Run the tests
-        run: python -m pytest --ignore tests/test_web.py
+        run: python -m pytest
