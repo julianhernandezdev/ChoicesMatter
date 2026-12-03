@@ -60,13 +60,28 @@ def browser_context_args(browser_context_args):
     return {**browser_context_args, "storage_state": None}
 
 
+# The library fetches every story file at boot; a cold Windows runner can take
+# well over the 10 s default.
+LOAD_TIMEOUT = 45000
+
+
+def open_library(page: Page, web_url: str) -> None:
+    """Load the library with empty localStorage.
+
+    Waits for the first load to finish before clearing and reloading, so the
+    reload does not abort the boot fetches half way.
+    """
+    page.goto(web_url)
+    page.wait_for_selector(".terminal-title-box", timeout=LOAD_TIMEOUT)
+    page.evaluate("localStorage.clear()")
+    page.reload()
+    page.wait_for_selector(".terminal-title-box", timeout=LOAD_TIMEOUT)
+
+
 @pytest.fixture
 def page_fresh(page: Page, web_url):
     """Navigate to the app with localStorage cleared."""
-    page.goto(web_url)
-    page.evaluate("localStorage.clear()")
-    page.reload()
-    page.wait_for_selector(".terminal-title-box", timeout=10000)
+    open_library(page, web_url)
     return page
 
 
@@ -79,10 +94,7 @@ def page_mobile(browser, web_url):
         is_mobile=True,
     )
     page = context.new_page()
-    page.goto(web_url)
-    page.evaluate("localStorage.clear()")
-    page.reload()
-    page.wait_for_selector(".terminal-title-box", timeout=10000)
+    open_library(page, web_url)
     yield page
     context.close()
 
@@ -370,14 +382,14 @@ class TestNoBrokenAssets:
 
         page.on("response", on_response)
         page.goto(web_url)
-        page.wait_for_selector(".terminal-title-box", timeout=10000)
+        page.wait_for_selector(".terminal-title-box", timeout=LOAD_TIMEOUT)
         assert not failed_urls, f"404 responses for: {failed_urls}"
 
     def test_no_js_errors_on_load(self, page: Page, web_url):
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(web_url)
-        page.wait_for_selector(".terminal-title-box", timeout=10000)
+        page.wait_for_selector(".terminal-title-box", timeout=LOAD_TIMEOUT)
         assert not errors, f"JavaScript errors on load: {errors}"
 
 
