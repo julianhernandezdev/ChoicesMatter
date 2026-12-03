@@ -301,6 +301,7 @@ Fail fast at load with a clear error — never mid-game. In `main.py`, validatio
 - **Written:** on every node advance (autosave)
 - **Deleted:** when an ending is reached, on New Game, or on play-again reset
 - **Structure:** `story_id`, `current_node`, `history` (breadcrumb), `state` (flag dict), `timestamp`
+- **Web:** `loadSave` in `web/storage.js` applies the same shape rule as the CLI and returns `null` for a malformed record, so a damaged localStorage save is never offered as resumable
 
 **Ending gallery** (`/saves/<story_id>.gallery.json`):
 - **Written:** each time an ending node is reached — accumulates found ending node IDs
