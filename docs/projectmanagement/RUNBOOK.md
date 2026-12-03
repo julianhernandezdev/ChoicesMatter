@@ -84,7 +84,7 @@ Web player — press `-` to cycle: off → author flags → all flags.
 
 ## Deploy the Web Player
 
-Deploys automatically via GitHub Actions on push to `main`. No manual steps needed.
+GitHub Pages deploys from the `main` branch ("Deploy from a branch" in the repo's Pages settings). Each push to `main` triggers GitHub's built-in `pages-build-deployment` run; there is no deploy workflow in `.github/workflows/` (the only one there, `tests.yml`, runs the tests). No manual steps needed.
 
 Live at: https://julianhernandezdev.github.io/ChoicesMatter/
 

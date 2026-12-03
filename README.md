@@ -42,10 +42,14 @@
     <td valign="top">
       <strong>Getting started</strong><br>
       <a href="#requirements">Requirements</a><br>
+      <a href="#install">Install</a><br>
       <a href="#running">Running</a><br>
+      <a href="#web-player">Web Player</a><br>
+      <a href="#configuration">Configuration</a><br>
       <a href="#adding-a-story">Adding a Story</a><br>
       <a href="#validating-a-story">Validating a Story</a><br>
       <a href="#project-structure">Project Structure</a><br>
+      <a href="#running-tests">Running Tests</a><br>
       <a href="#contributing">Contributing</a>
     </td>
     <td valign="top">
@@ -82,13 +86,26 @@
 
 ## Requirements
 
-- Python 3.12+
-- `rich` (terminal rendering)
-- `pytest` (tests only)
+| Need | For | Notes |
+|---|---|---|
+| Python 3.12+ | Everything | CI runs 3.12, 3.13 and 3.14 on Linux, macOS and Windows |
+| `rich` | The CLI | Terminal rendering |
+| `pytest` | Tests | |
+| Node.js | Tests only | `tests/test_web_engine.py` and other web tests run `web/*.js` through Node. CI uses Node 22 |
+
+Nothing is needed to play in the browser: use the [hosted web player](https://julianhernandezdev.github.io/ChoicesMatter/).
+
+## Install
 
 ```bash
+git clone https://github.com/julianhernandezdev/ChoicesMatter.git
+cd ChoicesMatter
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
+
+`requirements.txt` installs both `rich` and `pytest`. There is no package build: run from the repo root.
 
 ## Running
 
@@ -96,14 +113,60 @@ pip install -r requirements.txt
 python main.py
 ```
 
-The engine discovers all `.json` files in `/stories/`, presents a numbered picker with node count, endings found, and estimated read time, and runs whichever story you select. Stories with an active save show a `● RESUME` badge. Progress autosaves after every choice. Saves are per-story and deleted automatically when you reach an ending.
+The engine discovers every `.json` file under `/stories/` (subfolders become folder rows), presents a numbered picker with node count, endings found and estimated read time, and runs whichever story you select. Stories with an active save show a `● RESUME` badge; stories with content warnings show `[!]`. A multi-chapter saga shows as one `[SAGA]` row. Progress autosaves after every choice. Saves are per-story and deleted automatically when you reach an ending.
 
 At the picker prompt:
-- **Number** — select a story
-- **Q** — quit
-- **C** — clear all save data and ending progress (with confirmation)
-- **T** — toggle typewriter mode on/off for the session
-- **S** — open settings (typewriter speed and punctuation pauses; writes to `settings.json`)
+- **Number**: select a story or folder
+- **Q**: quit
+- **B**: back (inside a folder)
+- **C**: clear all save data and ending progress (with confirmation)
+- **T**: toggle typewriter mode on/off for the session
+- **S**: open settings (Typewriter, Display, Corruption and Player sections; writes to `settings.json` on save)
+- **A** / **D** / **0**: previous page, next page, first page (shown only when the list spans more than one page; page size is a Display setting, default 5)
+
+### Command-line flags
+
+| Flag | Effect |
+|---|---|
+| `--debug` | Shows a debug panel of the current flags under the choices, and lists every chapter on a saga's home screen |
+| `--all` | With `--debug`: include `visited_*` flags in the debug panel |
+| `--seed K=V,...` | With `--debug`: seed flags on a cold chapter start, e.g. `--seed trust=3,key_taken=true`. `true`/`false` become booleans, integers become ints, anything else is a string. Never saved |
+
+## Web Player
+
+The browser version is at [julianhernandezdev.github.io/ChoicesMatter](https://julianhernandezdev.github.io/ChoicesMatter/). It plays the same story files, including sagas, and adds a reader (accessible) mode and a CRT theme. Saves live in the browser's `localStorage`, separate from the CLI's `/saves/`.
+
+To run it from your checkout, serve the **repo root** (`index.html` is at the root, not in `web/`):
+
+```bash
+python -m http.server 8766
+# open http://localhost:8766/index.html
+```
+
+The web player reads its story list from `web/stories.json`. After adding, renaming or moving a story, regenerate it:
+
+```bash
+python scripts/sync_stories.py
+```
+
+Author tools are URL parameters: `?debug` lists every chapter on a saga's home screen, and `?debug&seed=trust=3` seeds cold chapter starts (same parsing as `--seed`).
+
+## Configuration
+
+Settings live in `settings.json` at the repo root. It is gitignored and optional: a missing or malformed file falls back to built-in defaults. Two ways to create it:
+
+- Press **S** at the picker and save. The whole config, defaults included, is written.
+- Copy `settings.example.json` to `settings.json` and edit it. The example lists every key with its default.
+
+| Key | What it controls |
+|---|---|
+| `player_name` | Saved protagonist name. `""` means not chosen (see [Protagonist Name Prompt](#protagonist-name-prompt)) |
+| `picker.page_size` | Stories per picker page (1 to 50, default 5) |
+| `typewriter` | Character streaming, speed, `{pause}` length, punctuation pauses (see [Typewriter Mode](#typewriter-mode)) |
+| `overlay`, `styles` | Default overlay style and named styles (see [Named Styles](#named-styles)) |
+| `corruption` | Glitch text defaults and animation timing (see [Corrupted Text](#corrupted-text)) |
+
+A value of the wrong type keeps its default without affecting the rest of the file, and numbers are clamped to their allowed range when used. Changes made in the settings screen take effect on the next launch. Web player settings are separate and stored in the browser.
 
 ## Writing a Story
 
@@ -368,7 +431,7 @@ Wrap any text in `{corrupt}…{/corrupt}` to render glitched characters at runti
 "text": "{corrupt:0.8:random}THE SIGNAL IS NOT —— ARTEFACT{/corrupt} — it responded."
 ```
 
-Both params are optional. `intensity` is a float 0–1 controlling how many characters are replaced. `mode` is `consistent` (same characters every render — stable glitch) or `random` (different each time).
+All params are optional and positional, in the order `intensity:mode:resolve_style`. `intensity` is a float 0 to 1 controlling how many characters are replaced. `mode` is `consistent` (same characters every render, a stable glitch) or `random` (different each time). `resolve_style` is `decay` or `cascade`: the span types in corrupted, then settles into its clean text. Without it, the span stays corrupted.
 
 Set a **node-level baseline** via `node.corruption` to corrupt all text in that node without repeating the span on every field:
 
@@ -379,7 +442,7 @@ Set a **node-level baseline** via `node.corruption` to corrupt all text in that 
 }
 ```
 
-Inline span params override the node baseline. The node baseline itself is multiplied against the global `corruption.intensity` from `settings.json`.
+Inline span params override the node baseline, and a story-defined value (span or node) overrides the global `corruption.intensity` and `corruption.mode` defaults; the globals apply only when the story sets neither. `corruption.intensity_multiplier` is an accessibility control applied on top of whichever intensity wins.
 
 Configure globally:
 
@@ -387,12 +450,17 @@ Configure globally:
 {
   "corruption": {
     "enabled": true,
-    "intensity": 0.5,
+    "intensity": 0.6,
+    "intensity_multiplier": 1.0,
     "mode": "consistent",
     "charset": "blocks",
+    "custom_chars": "█▓▒░",
     "animate": true,
-    "scramble_frames": 6,
-    "scramble_delay_ms": 40
+    "scramble_frames": 85,
+    "scramble_delay_ms": 40,
+    "resolve_frames": null,
+    "resolve_delay_ms": null,
+    "cascade_stagger_ms": null
   }
 }
 ```
@@ -400,11 +468,11 @@ Configure globally:
 | `charset` | Characters used |
 |---|---|
 | `blocks` (default) | `█ ▓ ▒ ░` |
-| `symbols` | `░ ╬ ▐ ╫` and similar box-drawing |
+| `symbols` | `# @ ! ? & * ~` |
 | `diacritics` | Combining Unicode diacritic marks |
-| _(custom)_ | Any characters via `"custom_chars": "…"` |
+| `custom` | The characters in `"custom_chars"` |
 
-When `animate: true` and typewriter mode is on, corrupted spans run a **scramble-then-settle** animation — the text appears maximally glitched, then resolves character by character into its settled form.
+When `animate: true` and typewriter mode is on, each span first scrambles (`scramble_frames` frames of noise at `scramble_delay_ms` each), then settles to its corrupted form. A span with a `resolve_style` then resolves into clean text; `resolve_frames`, `resolve_delay_ms` and `cascade_stagger_ms` time that phase and fall back to the scramble timing when `null`. Any keypress skips ahead. Full reference: [`education/23_corrupted_text.md`](education/23_corrupted_text.md).
 
 > [!NOTE]
 > Accessible mode strips all corruption — reader mode always shows plain text regardless of story or settings configuration.
@@ -454,6 +522,7 @@ Enable character-by-character text streaming in `settings.json`:
   "typewriter": {
     "enabled": true,
     "delay_ms": 35,
+    "pause_ms": 500,
     "punctuation_pauses": {
       ".": 550,
       "!": 250,
@@ -465,8 +534,9 @@ Enable character-by-character text streaming in `settings.json`:
 }
 ```
 
-- `delay_ms` — base delay per character in milliseconds
-- `punctuation_pauses` — extra pause (ms) after specific characters; set any to `0` to remove it
+- `delay_ms`: base delay per character in milliseconds
+- `pause_ms`: length of the inline `{pause}` token (below)
+- `punctuation_pauses`: extra pause (ms) after specific characters, 0 to 2000; set any to `0` to remove it
 - Press any key mid-animation to skip to the full text
 - After prose finishes, choices stagger in at 60ms each after a short breath
 - Toggle on/off at the story picker with **T** without editing `settings.json`
@@ -481,7 +551,7 @@ The pause duration is `typewriter.pause_ms` (default 500 ms). In non-typewriter 
 
 ## Adding a Story
 
-Drop any `.json` file into `/stories/`. No code changes needed.
+Drop any `.json` file into `/stories/`. No code changes needed for the CLI. For the web player, also run `python scripts/sync_stories.py` to regenerate `web/stories.json`.
 
 > [!NOTE]
 > Malformed stories show as `-ERROR` in the picker and can be selected to display the validation message — the engine never crashes at startup.
@@ -502,7 +572,7 @@ python scripts/validate_story.py stories/horror/*.json stories/sci-fi/*.json
 
 Pass all of a saga's files together to check the whole saga (dangling links, cycles, exports); add `--strict` to treat a missing next chapter as an error.
 
-Output: `WARN` for unreachable nodes, `ERROR` for dead-ends and schema failures. Exit codes: `0` = clean, `1` = errors found, `2` = no arguments.
+Output: `WARN` for unreachable nodes and saga warnings, `ERROR` for dead-ends, schema failures and saga graph problems. Exit codes: `0` = clean, `1` = errors found, `2` = no arguments.
 
 ## Project Structure
 
@@ -515,27 +585,42 @@ src/gallery.py             Ending gallery — tracks found endings across runs
 src/display.py             All rich rendering — nothing else imports rich
 src/config.py              Loads settings.json, merges with defaults
 src/saga.py                Chapter graph (sagas) — pure logic, no I/O
-scripts/validate_story.py  Story validator — schema, reachability, dead-end detection
+src/corruption.py          Resolves {corrupt} spans and node corruption baselines
+scripts/validate_story.py  Story validator: schema, reachability, dead-ends, saga checks
 scripts/sync_stories.py    Regenerates web/stories.json manifest from stories/
+scripts/build_tokens.py    Generates web/themes/ and godot/themes/ from web/tokens.json
 index.html                 GitHub Pages entrypoint for browser play
-web/app.js                 Browser play mode — rendering, screen state, UI logic
-web/engine.js              Browser engine — pure game logic (no DOM)
-web/storage.js             Browser storage — save/gallery via localStorage
-web/typewriter.js          Browser typewriter — animation and settings
-web/style.css              Browser play mode styling
-web/stories.json           Static manifest of bundled stories (auto-generated)
-accessibility/             WCAG 2.1 AA docs — implementation guide, screen reader test scripts, renderer patterns
+web/app.js                 Browser play mode: rendering, screen state, UI logic
+web/engine.js              Browser engine: pure game logic (no DOM)
+web/saga.js                Browser port of src/saga.py
+web/storage.js             Browser storage: save/gallery/seeds via localStorage
+web/typewriter.js          Browser typewriter: animation and settings
+web/showcase.js            Home showcase logic (curated in web/showcase.json)
+web/tokens.json            Design tokens, source for web/themes/*.css
+web/style.css              Browser play mode styling (token variables only)
+web/stories.json           Static manifest of bundled stories (generated)
+godot/themes/              Generated Godot Theme stubs (experimental)
+tests/                     pytest suite; web tests run web/*.js through Node
+education/                 One feature guide per example story, plus feature-reference.md
+accessibility/             WCAG 2.1 AA docs: implementation guide, screen reader test scripts, renderer patterns
+docs/projectmanagement/    Architecture, backlog, runbook, release process
 
-/stories             Drop .json story files here — auto-discovered at startup (subfolders supported)
-/saves               Auto-generated — one .save.json + one .gallery.json per story
-settings.example.json  Committed template (typewriter, overlay, named styles)
+/stories             Drop .json story files here, auto-discovered at startup (subfolders supported)
+/saves               Auto-generated: .save.json, .gallery.json and saga .handoff.json files per story
+settings.example.json  Committed template with every setting and its default
 ```
+
+For engine internals, the full story format and design constraints, see [`CLAUDE.md`](CLAUDE.md) and [`docs/projectmanagement/Architecture.md`](docs/projectmanagement/Architecture.md).
 
 ## Running Tests
 
 ```bash
-pytest
+python -m pytest --ignore tests/test_web.py
 ```
+
+This is what CI runs. Node.js must be on your `PATH` for the web tests. `tests/test_web.py` is excluded because it drives the **deployed** GitHub Pages site through Playwright, so it cannot check your local changes. To check a web change locally, serve the repo root (see [Web Player](#web-player)) and test it in a browser.
+
+If you edit `web/tokens.json`, regenerate the themes with `python scripts/build_tokens.py` (`--check` fails when output is stale).
 
 ## Contributing
 
