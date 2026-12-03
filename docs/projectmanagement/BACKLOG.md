@@ -7,9 +7,9 @@ Items waiting to be scheduled. Promoted to PIPELINE.md when picked up.
 ## High Priority
 
 ### Godot v1.0 Critical Path
-Five items required before v1.0 (Godot library readiness). Ship in order — each builds on the last or adds a format-breaking change that must be stable before v1.0.
+Five items required before v1.0 (item 1 shipped; **next: item 2**) (Godot library readiness). Ship in order — each builds on the last or adds a format-breaking change that must be stable before v1.0.
 
-1. **Chapters / Sagas** — branching saga model: `meta.saga_id` / `saga_title` / `chapter_label`; ending-node `next_story` + explicit `exports` (original flag names) + `chapter_transition` + `saga_end`; persistent chapter-entry seed; saga home screen with destructive replay. **Plan 1 (CLI) implemented on `feat/chapters-cli` (2026-09-21); awaiting merge.** Supersedes RFC 0001's model (decision log 2026-09-20); spec `docs/superpowers/specs/2026-09-20-chapters-saga-design.md`. **Next: Plan 2 (web parity, `feat/chapters-web`).** The former open question is settled in `main.py` (`_saga_fresh_run_state`): one composed provider per saga chapter — confirm replay → resolve the seed (entry seed, else name prompt / settings name, plus a cold-start `--seed` overlay) → erase downstream progress last.
+1. ~~**Chapters / Sagas**~~ **Shipped.** CLI on main by 2026-11-20; web player parity merged 2026-12-02 (#35). Format: `meta.saga_id` / `saga_title` / `chapter_label`; ending-node `next_story` + explicit `exports` + `chapter_transition` + `saga_end`; persistent chapter-entry seed; saga home screen with destructive replay. Supersedes RFC 0001's model (decision log 2026-09-20). Shared Python↔JS conformance fixtures for `src/saga.py` / `web/saga.js` are still not done (see CHANGELOG, *Sagas in the Web Player*).
 2. **Cross-Story Persistent State** — `global.*` flag namespace backed by `saves/global.json`
 3. **Asset Association Layer** — optional `node.assets` field for host engines (Godot, etc.); CLI/web ignore it
 4. **Signal / Event API Design** — spec doc only (`godot-signal-api.md`); no implementation
@@ -25,7 +25,7 @@ Full plans are in the internal roadmap's `v1.0 Critical Path` section (not track
 CLI tool: reads story JSON, outputs a Mermaid graph of the full node tree with node types, flag edges, and ending colours.
 
 ### Extract Settings Screen from Display
-Move settings UI out of `Display` into `src/settings_screen.py` — reduces Display to pure rendering + prompting. **Note:** The Default Settings & Section Registry feature refactors `show_settings_screen` significantly; extract after that ships to avoid double-churn.
+Move settings UI out of `Display` into `src/settings_screen.py` — reduces Display to pure rendering + prompting. **Note:** The Default Settings & Section Registry shipped 2026-07-05, so this is unblocked. `show_settings_screen` is still in `src/display.py` and there is no `src/settings_screen.py` yet.
 
 ### Settings Plugin Surface
 Deferred non-goal from the Default Settings & Section Registry spec (`specs/2026-07-04-default-settings-design.md`). Now that `SETTINGS_SECTIONS` is stable on both platforms, define the contributor-facing API for adding a new section: docs for the registry shape, key-collision validation (a new section reusing an existing dot-path key), and schema versioning so old `settings.json` files migrate cleanly as sections change shape. **Note:** do after Extract Settings Screen from Display ships — the registry's new home in `src/settings_screen.py` is where the contributor API should live.
@@ -70,7 +70,6 @@ Generate a self-contained HTML from a story JSON — no server needed.
 
 - Split Display into GameDisplay / PickerDisplay
 - Skip Already-Seen Prose (typewriter skip on revisit — data already in save state)
-- Cross-Story Persistent State (`saves/global.json`, `global.*` flag namespace)
 - Random outcomes (weighted `next` arrays)
 - Timed choices (countdown before auto-select)
 - Story packaging (zip story + assets)
