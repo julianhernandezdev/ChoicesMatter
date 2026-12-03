@@ -91,7 +91,7 @@ def test_wrong_kind_of_value_falls_back_to_its_default(tmp_path: Path, settings:
     '{"picker": {"page_size": Infinity}}',
 ])
 def test_not_a_real_number_falls_back_to_its_default(tmp_path: Path, text: str) -> None:
-    assert _load(tmp_path, text)["picker"]["page_size"] == 5
+    assert _load(tmp_path, text)["picker"]["page_size"] == 2
 
 
 def test_one_bad_value_does_not_cost_you_the_rest_of_the_file(tmp_path: Path) -> None:
@@ -102,7 +102,7 @@ def test_one_bad_value_does_not_cost_you_the_rest_of_the_file(tmp_path: Path) ->
         "styles": {"warning": "red", "echo": {"color": "green"}},
         "corruption": None,
     }))
-    assert cfg["picker"]["page_size"] == 5
+    assert cfg["picker"]["page_size"] == 2
     assert cfg["typewriter"]["delay_ms"] == 35
     assert cfg["typewriter"]["punctuation_pauses"]["."] == 550
     assert cfg["styles"]["warning"] == _DEFAULTS["styles"]["warning"]
@@ -121,12 +121,12 @@ def test_one_bad_value_does_not_cost_you_the_rest_of_the_file(tmp_path: Path) ->
 @pytest.mark.parametrize("settings, keys", [
     ({"corruption": {"scramble_frames": 2.5}},                    ("corruption", "scramble_frames")),
     ({"corruption": {"resolve_frames": 2.5}},                     ("corruption", "resolve_frames")),
-    ({"picker": {"page_size": 2.5}},                              ("picker", "page_size")),
+    ({"picker": {"page_size": 7.5}},                              ("picker", "page_size")),
     ({"typewriter": {"punctuation_pauses": {".": 2.5}}},          ("typewriter", "punctuation_pauses", ".")),
 ])
 def test_whole_number_setting_drops_the_decimals(tmp_path: Path, settings: dict, keys: tuple) -> None:
     value = _dig(_load(tmp_path, json.dumps(settings)), keys)
-    assert value == 2
+    assert value == int(_dig(settings, keys))
     assert isinstance(value, int)
 
 
@@ -171,7 +171,7 @@ def test_loading_does_not_rewrite_the_players_file(tmp_path: Path) -> None:
 
 def test_story_picker_survives_a_page_size_in_words(tmp_path: Path, monkeypatch) -> None:
     display = _display_with(tmp_path, monkeypatch, {"picker": {"page_size": "ten"}})
-    assert display.get_page_size() == 5
+    assert display.get_page_size() == 2
 
 
 def test_typewriter_survives_a_speed_in_words(tmp_path: Path, monkeypatch) -> None:

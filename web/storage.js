@@ -48,8 +48,25 @@ function storedKeys() {
   }
 }
 
+function isPlainObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isFlagValue(value) {
+  return typeof value === "boolean" || typeof value === "string" || Number.isInteger(value);
+}
+
+// Mirrors SaveState.from_dict in src/save.py: a record of the wrong shape is
+// treated as no save, so it is never offered as resumable.
 export function loadSave(storyId) {
-  return loadJson(saveKey(storyId), null);
+  const save = loadJson(saveKey(storyId), null);
+  if (!isPlainObject(save)) return null;
+  if (typeof save.story_id !== "string" || typeof save.current_node !== "string") return null;
+  if (!Array.isArray(save.history) || !save.history.every((n) => typeof n === "string")) return null;
+  if (!isPlainObject(save.state) || !Object.values(save.state).every(isFlagValue)) return null;
+  // The timestamp is display-only, so a bad one is blanked rather than rejecting the save.
+  if (typeof save.timestamp !== "string") save.timestamp = "";
+  return save;
 }
 
 export function writeSave(story, run) {

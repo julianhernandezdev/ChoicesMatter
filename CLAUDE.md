@@ -302,6 +302,7 @@ Fail fast at load with a clear error — never mid-game. In `main.py`, validatio
 - **Deleted:** when an ending is reached, on New Game, or on play-again reset
 - **Structure:** `story_id`, `current_node`, `history` (breadcrumb), `state` (flag dict), `timestamp`
 - **Unreadable = absent:** a save that won't parse, or whose `history` is not a list of strings or `state` is not a dict of bool/int/str, loads as `None`; `has_save()` returns `load() is not None`, so it shows no `● RESUME` and does not count as an active saga save. The file is left on disk until the first autosave overwrites it
+- **Web:** `loadSave` in `web/storage.js` applies the same shape rule as the CLI and returns `null` for a malformed record, so a damaged localStorage save is never offered as resumable
 
 **Ending gallery** (`/saves/<story_id>.gallery.json`):
 - **Written:** each time an ending node is reached — accumulates found ending node IDs

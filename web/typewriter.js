@@ -7,7 +7,7 @@ export const TYPEWRITER_DEFAULTS = {
   delay_ms: 35,
   pause_ms: 500,
   pauses: { '.': 550, '!': 250, '?': 350, '…': 700, '—': 600 },
-  page_size: 5,
+  page_size: 2,
   accessible_mode: null,
   theme: "auto",      // auto | terminal | crt-amber | crt-green | crt-white; see THEME_SETTINGS
   player_name: "",  // empty = not chosen; see BUILTIN_PLAYER_NAME in engine.js
