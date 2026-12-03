@@ -14,7 +14,7 @@ BUILTIN_PLAYER_NAME = "Felix"
 _DEFAULTS: dict = {
     "player_name": "",
     "picker": {
-        "page_size": 5,
+        "page_size": 2,
     },
     "typewriter": {
         "enabled": True,

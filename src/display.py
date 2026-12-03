@@ -189,7 +189,7 @@ class Display:
         )
 
     def get_page_size(self) -> int:
-        return int(clamp_setting("picker.page_size", self._cfg.get("picker", {}).get("page_size", 5)))
+        return int(clamp_setting("picker.page_size", self._cfg.get("picker", {}).get("page_size", 2)))
 
     def show_story_picker(
         self,
