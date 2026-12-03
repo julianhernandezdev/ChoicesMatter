@@ -413,8 +413,9 @@ def test_build_progress_tolerates_an_unreadable_save(demo_saga: dict[str, Path],
 
     progress = _build_progress(_collect_chapter_infos(demo_saga.values()), sm, gm)
 
-    assert progress.saves == frozenset({"ch1"})
-    assert progress.activity["ch1"] == ""
+    # An unreadable save cannot be resumed, so the chapter has no active save (#32).
+    assert progress.saves == frozenset()
+    assert "ch1" not in progress.activity
 
 
 # ---------------------------------------------------------------------------

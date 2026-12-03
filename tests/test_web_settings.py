@@ -160,6 +160,11 @@ def test_load_settings_keeps_shipped_default_frames() -> None:
     assert _load_with_stored(None)["corruption"]["scramble_frames"] == 85
 
 
+def test_load_settings_defaults_to_two_stories_per_page() -> None:
+    assert _load_with_stored(None)["page_size"] == 2
+    assert _load_with_stored({})["page_size"] == 2
+
+
 def test_load_settings_clamps_page_size_and_pauses() -> None:
     s = _load_with_stored({"page_size": 9999, "pauses": {".": 99999, "!": -4}})
     assert s["page_size"] == 50

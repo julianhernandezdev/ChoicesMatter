@@ -193,14 +193,13 @@ class Engine:
 
     def _resolve_start(self) -> bool:
         """Set up the run's starting state. Returns False if the host aborted a fresh start."""
-        if self.save_manager.has_save(self.story.id):
-            saved = self.save_manager.load(self.story.id)
-            if saved and saved.current_node in self.story.nodes:
-                if self.display.prompt_continue_or_new():
-                    self._current_node = saved.current_node
-                    self._history = saved.history
-                    self._state = dict(saved.state)
-                    return True
+        saved = self.save_manager.load(self.story.id)
+        if saved and saved.current_node in self.story.nodes:
+            if self.display.prompt_continue_or_new():
+                self._current_node = saved.current_node
+                self._history = saved.history
+                self._state = dict(saved.state)
+                return True
         return self._begin_fresh()
 
     def _begin_fresh(self) -> bool:

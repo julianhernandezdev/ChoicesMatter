@@ -12,6 +12,9 @@ All notable changes to Choices Matter, most recent first.
 - **Added** `scripts/validate_story.py` warns on unknown keys, suggesting the closest known one, and, for stories without `saga_id`, on flags that `requires` or inline conditionals need but nothing sets
 - **Added** `tests/test_validate_strict.py`
 
+### Stories Per Page
+- **Changed** The default is 2 stories per page (was 5), in the CLI picker and the web library. A saved setting is kept
+
 ### Web Home Showcase
 - **Added** A curated showcase on the web library screen: up to four featured stories or sagas, each with a release tag (version and date) that opens a teaser and release notes. A saga shows its chapter map with the player's progress, unreached names hidden; a story shows its found endings
 - **Added** A resume bar for the most recent save (`R`), `I`+number for a pick's details, and `web/showcase.json` to curate the picks

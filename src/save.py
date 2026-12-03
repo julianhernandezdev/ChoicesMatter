@@ -29,12 +29,32 @@ class SaveState:
 
     @classmethod
     def from_dict(cls, data: dict) -> SaveState:
+        """Build a save from its JSON record. Raises TypeError when a field has the wrong shape.
+
+        A wrongly typed history or state would load here and crash the engine later,
+        outside any handler, so it is rejected up front like an unreadable file.
+        """
+        if not isinstance(data, dict):
+            raise TypeError("save record is not an object")
+        story_id = data["story_id"]
+        current_node = data["current_node"]
+        history = data.get("history", [])
+        state = data.get("state", {})
+        timestamp = data.get("timestamp", "")
+        if not isinstance(story_id, str) or not isinstance(current_node, str):
+            raise TypeError("story_id and current_node must be strings")
+        if not isinstance(history, list) or not all(isinstance(n, str) for n in history):
+            raise TypeError("history must be a list of node ids")
+        if not isinstance(state, dict) or not all(
+            isinstance(k, str) and isinstance(v, (bool, int, str)) for k, v in state.items()
+        ):
+            raise TypeError("state must map flag names to bool, int or str")
         return cls(
-            story_id=data["story_id"],
-            current_node=data["current_node"],
-            history=data.get("history", []),
-            state=data.get("state", {}),
-            timestamp=data.get("timestamp", ""),
+            story_id=story_id,
+            current_node=current_node,
+            history=list(history),
+            state=dict(state),
+            timestamp=timestamp if isinstance(timestamp, str) else "",  # only display uses it
         )
 
 
@@ -75,7 +95,8 @@ class SaveManager:
         return self.saves_dir / f"{story_id}.save.json"
 
     def has_save(self, story_id: str) -> bool:
-        return self.save_path(story_id).exists()
+        """True only for a save that can be resumed. A damaged file counts as no save (#32)."""
+        return self.load(story_id) is not None
 
     def load(self, story_id: str) -> SaveState | None:
         """Return the save for a story, or None when missing or unreadable."""

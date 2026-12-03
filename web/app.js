@@ -734,7 +734,7 @@ function applyDefaults(draft, section) {
   });
 }
 
-function getPageSize() { return loadTypewriterSettings().page_size || 5; }
+function getPageSize() { return loadTypewriterSettings().page_size || 2; }
 function getTotalPages(entries) { return Math.max(1, Math.ceil(entries.length / getPageSize())); }
 function getPagedEntries(entries) { var ps = getPageSize(); return entries.slice(currentPage * ps, (currentPage + 1) * ps); }
 
