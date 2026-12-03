@@ -192,3 +192,10 @@ def test_mobile_column_clamp_is_on_root_so_rem_tokens_follow_it() -> None:
     css = _style_css()
     assert ':root:not([data-theme="reader"]) { font-size: clamp(' in css
     assert "body { font-size: clamp(" not in css
+
+
+def test_phone_root_font_size_never_drops_below_15px() -> None:
+    """Terminal text stays readable on phones: the clamp floor is 0.9375rem (15px)."""
+    css = _style_css()
+    m = re.search(r':root:not\(\[data-theme="reader"\]\) \{ font-size: clamp\(([^,]+),', css)
+    assert m and m.group(1).strip() == "0.9375rem"

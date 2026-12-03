@@ -22,10 +22,12 @@ body {
   justify-content: center;
 }
 
-/* Shrink the root on small screens to preserve the 76ch column. It is on :root, not body,
-   so the rem-based --cm-size-* and reader rem spacing tokens shrink with it; reader keeps 16px. */
+/* Phones: hold the root at a readable 15px and let text wrap, instead of shrinking
+   until 76ch fits (about 9px on a 390px screen). It is on :root, not body, so the
+   rem-based --cm-size-* tokens follow; reader keeps 16px. Drawn rules already shrink
+   to the column (web/rule.js). */
 @media (max-width: 76ch) {
-  :root:not([data-theme="reader"]) { font-size: clamp(0.55rem, 2.1vw, 1rem); }
+  :root:not([data-theme="reader"]) { font-size: clamp(0.9375rem, 3.85vw, 1rem); }
 }
 
 /* === CRT EFFECTS === */
