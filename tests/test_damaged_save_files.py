@@ -29,6 +29,17 @@ DAMAGED_SAVES = [
     pytest.param(b'{"story_id": "test_story"}', id="no current_node"),
     pytest.param(b"[]", id="a list instead of a record"),
     pytest.param(b"null", id="null"),
+    # Parse cleanly but have the wrong shape (#32): these used to load, then crash later.
+    pytest.param(b'{"story_id": "test_story", "current_node": "middle", "state": []}', id="state is a list"),
+    pytest.param(b'{"story_id": "test_story", "current_node": "middle", "state": "x"}', id="state is a string"),
+    pytest.param(
+        b'{"story_id": "test_story", "current_node": "middle", "state": {"f": [1]}}', id="flag value is a list"
+    ),
+    pytest.param(b'{"story_id": "test_story", "current_node": "middle", "history": {}}', id="history is a dict"),
+    pytest.param(
+        b'{"story_id": "test_story", "current_node": "middle", "history": [1]}', id="history holds a number"
+    ),
+    pytest.param(b'{"story_id": "test_story", "current_node": 3}', id="current_node is a number"),
 ]
 
 
@@ -80,6 +91,51 @@ def test_damaged_save_counts_as_no_save(saves_dir: Path, body: bytes) -> None:
     sm.save_path("test_story").write_bytes(body)
 
     assert sm.load("test_story") is None
+
+
+@pytest.mark.parametrize("body", DAMAGED_SAVES)
+def test_damaged_save_is_not_resumable(saves_dir: Path, body: bytes) -> None:
+    sm = SaveManager(saves_dir)
+    sm.save_path("test_story").write_bytes(body)
+
+    assert sm.has_save("test_story") is False
+    assert sm.save_path("test_story").read_bytes() == body  # checking does not delete the file
+
+
+@pytest.mark.parametrize("body", DAMAGED_SAVES)
+def test_story_picker_shows_no_resume_for_a_damaged_save(
+    valid_story_path: Path, saves_dir: Path, body: bytes
+) -> None:
+    sm = SaveManager(saves_dir)
+    sm.save_path("test_story").write_bytes(body)
+
+    entries = _build_entries([valid_story_path], {}, sm, GalleryManager(saves_dir))
+
+    assert entries[0]["error"] is False
+    assert entries[0]["has_save"] is False
+
+
+def test_good_save_is_still_resumable(saves_dir: Path) -> None:
+    sm = SaveManager(saves_dir)
+    sm.save_path("test_story").write_text(
+        '{"story_id": "test_story", "current_node": "middle", "history": ["start"],'
+        ' "state": {"a": true, "n": 2, "s": "x"}, "timestamp": "t"}',
+        encoding="utf-8",
+    )
+
+    assert sm.has_save("test_story") is True
+    assert sm.load("test_story").state == {"a": True, "n": 2, "s": "x"}
+
+
+def test_save_with_a_null_timestamp_is_still_resumable(saves_dir: Path) -> None:
+    # The timestamp is only shown, never trusted, so a bad one is not worth losing the run over.
+    sm = SaveManager(saves_dir)
+    sm.save_path("test_story").write_text(
+        '{"story_id": "test_story", "current_node": "middle", "timestamp": null}', encoding="utf-8"
+    )
+
+    assert sm.has_save("test_story") is True
+    assert sm.load("test_story").timestamp == ""
 
 
 @pytest.mark.parametrize("body", DAMAGED_SAVES)
