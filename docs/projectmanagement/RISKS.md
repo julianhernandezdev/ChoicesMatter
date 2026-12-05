@@ -11,10 +11,10 @@ Active risks and open uncertainties. Resolved risks are kept for record.
 **Mitigation:** `web/engine.js` was extracted for pure game logic. Further breakup (display modules per screen) is acknowledged tech debt, planned post-redesign.
 **Impact:** Medium — slows feature development; not a correctness risk.
 
-### No automated E2E tests for the web player in CI
-**Risk:** The Playwright tests (`tests/test_web.py`) run against the deployed GitHub Pages site (`BASE_URL`), not the local checkout, so they cannot catch a regression before it ships; 13 of its 35 tests already fail on `main` (checked 2026-09-19: 11 selector timeouts, 2 assertions expecting the pre-sections Settings layout). Regressions in web rendering, focus management, or accessible mode won't be caught automatically before they reach production.
-**Mitigation:** JS engine tests in `tests/test_web_engine.py` verify parity for specific scenarios. UI regressions require human testing. Since 2026-09-19, logic that needs tests (settings clamping) is written as pure helpers in `web/engine.js` so the Node harness covers it, and UI behavior is checked with a localhost Playwright run (serve the repo root; `index.html` is not in `web/`). See BACKLOG for pointing `test_web.py` at a local server.
-**Impact:** Medium — accessible mode and visual regressions are most at risk. Confirmed concretely by the Corruption Resolve Effect work (2026-07-06): `web/app.js`/`web/typewriter.js` cannot be executed via the Node-subprocess test harness (browser-only globals at module scope), so their new decay/cascade animation logic is only covered by text-presence assertions plus manual Playwright verification — a real logic bug there (the JS `intensity_multiplier` double-application, caught only by task review reading the code) would not have been caught by the automated suite.
+### Web E2E tests depend on a browser install and cover little of the animation logic
+**Risk:** Since 2026-12-05 (#49) `tests/test_web.py` runs against a local server on the checkout and CI installs Playwright and runs it, so local web regressions are caught before they ship. It is skipped locally when Playwright is missing. `web/app.js` / `web/typewriter.js` still cannot be executed via the Node-subprocess harness (browser-only globals at module scope), so their animation logic (e.g. decay/cascade, where the JS `intensity_multiplier` double-application was caught only by review in 2026-07-06) has only text-presence assertions plus manual Playwright checks.
+**Mitigation:** JS engine tests in `tests/test_web_engine.py` verify parity for specific scenarios. Logic that needs tests is written as pure helpers in `web/engine.js`. Set `CM_WEB_URL` to point the suite at the deployed site.
+**Impact:** Low–Medium: the earlier gap (suite ran only against production, 13 of 35 tests failing) is closed; animation and visual regressions remain at risk.
 
 ### Story manifest (`web/stories.json`) is manually synced
 **Risk:** New stories added to `stories/` won't appear in the web player until `scripts/sync_stories.py` is run and the result committed. Easy to forget.
@@ -25,6 +25,11 @@ Active risks and open uncertainties. Resolved risks are kept for record.
 **Risk:** The two-engine model requires every engine feature added to the Python CLI to be manually ported to `web/engine.js`. Conformance fixtures catch divergence, but only for scenarios explicitly covered — a new feature's JS port can be subtly wrong without a test catching it.
 **Mitigation:** JS parity tests in `tests/test_web_engine.py` are the source of truth. New engine features must add JS test coverage before the port is considered complete. Cross-language parity tests now also compare the settings range table and the corruption timing function against the Python implementations (2026-09-19).
 **Impact:** Medium — divergence would produce different game outcomes between CLI and web player for the same story + input.
+
+### Python/JS semantic divergence will be copied into the Godot port
+**Risk:** The draft signal API spec (`specs/godot-signal-api.md`, #48) found divergences between the two reference engines: `requires: {x: 0}` on an unset flag (passes in Python, fails in JS), the corruption seed for non-BMP characters, and boolean substitution (`True` vs `true`). The start node also never gets `visited_<start>`. A third runtime (GDScript) must pick a side, and freezing the API without deciding bakes the quirks in. `global.*` also cannot appear in inline `{flag?...}` / `{key}` text, which only match `\w+`.
+**Mitigation:** The spec is a draft with these as open decisions; the first implementation task is a language-neutral signal trace fixture run by all runtimes. No `SIGNAL_API_VERSION` freeze until they are decided.
+**Impact:** Medium–High: a quirk frozen into v1.0 is a breaking change to fix later.
 
 ### Duplicated corruption renderer in `web/app.js` and `web/typewriter.js`
 **Risk:** `_effectiveIntensity` / `_corruptString` (`app.js`) and `_twEffectiveIntensity` / `_twCorruptStringRaw` (`typewriter.js`) are near-copies. They have already drifted once (only Python had the `intensity <= 0` guard until 2026-09-19), so a fix to one can silently miss the other.

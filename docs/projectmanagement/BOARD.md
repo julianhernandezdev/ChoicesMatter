@@ -17,7 +17,8 @@ _Last shipped 2026-12-02: web sagas, web design system and CRT theme, home showc
 
 | Item | Notes |
 |---|---|
-| Cross-Story Persistent State (Godot v1.0 Critical Path #2) | `global.*` flag namespace backed by `saves/global.json`; next in Critical Path order; no spec yet |
+| Cross-Story Persistent State (Godot v1.0 Critical Path #2) | `global.*` flag namespace backed by `saves/global.json`; next in Critical Path order; no spec yet. Must also decide how `global.*` works in inline `{flag?...}` / `{key}` text (they only match `\w+`) |
+| Godot signal API: resolve open decisions, then Layer 2 `CMSession` spec | `specs/godot-signal-api.md` is a draft (#48). Open: Python/JS divergences, start-node `visited_` flag, `global.*` in inline text |
 | Extract Settings Screen from Display | `show_settings_screen` + helpers into `src/settings_screen.py`; unblocked since Default Settings shipped 2026-07-05 |
 
 ---
@@ -26,6 +27,8 @@ _Last shipped 2026-12-02: web sagas, web design system and CRT theme, home showc
 
 | Item | Date |
 |---|---|
+| Godot signal API spec drafted (`specs/godot-signal-api.md`, Critical Path #4, draft not frozen; #48) | 2026-12-05 |
+| Web tests run against a local server: `tests/test_web.py` serves the checkout, stale tests fixed, CI runs it (#49) | 2026-12-05 |
 | Web home showcase — curated picks, release tags, saga chapter map, resume bar (`web/showcase.js`, #40); stories-per-page default 2 (#44); duplicate JSON keys rejected and unknown-key warnings in the validator (#39) | 2026-12-02 |
 | Web design system — `web/tokens.json`, generated themes, CRT phosphor theme and Theme setting (#36) | 2026-12-02 |
 | **Chapters / Sagas, web parity** (Godot v1.0 Critical Path #1, part 2) — saga rows, home screen, seeds, chaining endings, replay confirm, `?debug` / `?seed`, error rows, in terminal and reader mode; `web/saga.js` (#35). | 2026-12-02 |
