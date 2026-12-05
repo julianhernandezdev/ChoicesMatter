@@ -41,3 +41,7 @@ _playwright_artifacts/
 # Notion export artifacts
 notion_export/
 *.notion/
+
+# Discord bot spike (token and installed packages)
+discord/.env
+discord/node_modules/
