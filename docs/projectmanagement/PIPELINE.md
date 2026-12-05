@@ -8,7 +8,7 @@ Issues are ordered by impact. P0 = broken on prod, P1 = strongest user-visible p
 
 ## Active Pipeline
 
-_Nothing active. Chapters / Sagas (CLI and web) shipped; the next Godot v1.0 Critical Path item is Cross-Story Persistent State (see BACKLOG.md). Earlier: Corruption Resolve Effect 2026-07-06, Corrupted Text Rendering v0.11.0 (2026-07-04), Default Settings & Section Registry 2026-07-05._
+_Nothing active. Chapters / Sagas (CLI and web) shipped; the next Godot v1.0 Critical Path item is Cross-Story Persistent State (see BACKLOG.md). The Signal API spec exists as a draft (`specs/godot-signal-api.md`, #48) with three open decisions; its next card is the Layer 2 `CMSession` spec. Earlier: Corruption Resolve Effect 2026-07-06, Corrupted Text Rendering v0.11.0 (2026-07-04), Default Settings & Section Registry 2026-07-05._
 
 ---
 
