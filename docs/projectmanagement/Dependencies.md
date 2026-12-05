@@ -30,7 +30,7 @@ This is a deliberate simplicity choice, not an oversight — see Architecture.md
 | Tool | Purpose | Required for |
 |---|---|---|
 | Node.js | `tests/test_web_engine.py`, `tests/test_web_saga.py` and other `test_web_*` tests shell out to `node` to exercise the pure JS modules directly, so Python's `pytest` run exercises JS logic too. Must be on `PATH`. CI uses Node 22. | Running the full test suite (`pytest`) |
-| GitHub Actions | `.github/workflows/tests.yml` runs `pytest --ignore tests/test_web.py` on every pull request and push to `main`. `tests/test_web.py` is excluded because it drives the deployed site, not the checkout. | CI |
+| GitHub Actions | `.github/workflows/tests.yml` installs `requirements-dev.txt` (adds `pytest-playwright`) and Chromium, then runs `pytest` on every pull request and push to `main`. `tests/test_web.py` runs against a local server on the checkout. | CI |
 | `git` | Version control. | Everything |
 | A local HTTP server (any) | The web player is static files; opening `index.html` via `file://` breaks ES module imports (CORS). Any static server (`python -m http.server`, etc.) works for local dev. | Local web player testing |
 

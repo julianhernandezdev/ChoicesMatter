@@ -1,12 +1,53 @@
 """
 Playwright tests for the Choices Matter web player.
-Runs against the live GitHub Pages deployment.
-"""
-import re
-import pytest
-from playwright.sync_api import Page, expect
 
-BASE_URL = "https://julianhernandezdev.github.io/ChoicesMatter/"
+By default they run against a local server that serves this checkout, so they
+catch regressions before they ship. To check the deployed site instead, set
+CM_WEB_URL (for example the GitHub Pages address below).
+
+Needs a real browser: pip install -r requirements-dev.txt, then
+python -m playwright install chromium. Without Playwright the module is
+skipped (but not on CI).
+"""
+import functools
+import http.server
+import os
+import re
+import threading
+from pathlib import Path
+
+import pytest
+
+# Skip when Playwright is missing, except on CI, where a missing install must fail loudly.
+if not os.environ.get("CI"):
+    pytest.importorskip("playwright.sync_api")
+from playwright.sync_api import Page, expect  # noqa: E402
+
+DEPLOYED_URL = "https://julianhernandezdev.github.io/ChoicesMatter/"
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+class _QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture(scope="session")
+def web_url():
+    """CM_WEB_URL if set, else a throwaway local server on the repo root."""
+    override = os.environ.get("CM_WEB_URL")
+    if override:
+        yield override if override.endswith("/") else override + "/"
+        return
+    handler = functools.partial(_QuietHandler, directory=str(REPO_ROOT))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}/"
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 # ---------------------------------------------------------------------------
@@ -19,18 +60,33 @@ def browser_context_args(browser_context_args):
     return {**browser_context_args, "storage_state": None}
 
 
-@pytest.fixture
-def page_fresh(page: Page):
-    """Navigate to the app with localStorage cleared."""
-    page.goto(BASE_URL)
+# The library fetches every story file at boot; a cold Windows runner can take
+# well over the 10 s default.
+LOAD_TIMEOUT = 45000
+
+
+def open_library(page: Page, web_url: str) -> None:
+    """Load the library with empty localStorage.
+
+    Waits for the first load to finish before clearing and reloading, so the
+    reload does not abort the boot fetches half way.
+    """
+    page.goto(web_url)
+    page.wait_for_selector(".terminal-title-box", timeout=LOAD_TIMEOUT)
     page.evaluate("localStorage.clear()")
     page.reload()
-    page.wait_for_selector(".terminal-title-box", timeout=10000)
+    page.wait_for_selector(".terminal-title-box", timeout=LOAD_TIMEOUT)
+
+
+@pytest.fixture
+def page_fresh(page: Page, web_url):
+    """Navigate to the app with localStorage cleared."""
+    open_library(page, web_url)
     return page
 
 
 @pytest.fixture
-def page_mobile(browser):
+def page_mobile(browser, web_url):
     """Mobile page with touch/coarse-pointer emulation for mobile-only UI tests."""
     context = browser.new_context(
         viewport={"width": 390, "height": 844},
@@ -38,12 +94,51 @@ def page_mobile(browser):
         is_mobile=True,
     )
     page = context.new_page()
-    page.goto(BASE_URL)
-    page.evaluate("localStorage.clear()")
-    page.reload()
-    page.wait_for_selector(".terminal-title-box", timeout=10000)
+    open_library(page, web_url)
     yield page
     context.close()
+
+
+def show_folders(page: Page):
+    """Page through the library until a folder row is visible.
+
+    The showcase takes the first page's numbers, so folders may sit on a later page.
+    """
+    for _ in range(10):
+        if page.locator("[data-action='open-folder']").count():
+            return
+        page.keyboard.press("ArrowDown")
+        page.wait_for_timeout(200)
+    raise AssertionError("no folder row found on any library page")
+
+
+def enter_first_story(page: Page):
+    """Typewriter off, open the first folder, start its first story, and get to a choice.
+
+    Answers the protagonist name prompt (Enter takes the prefilled name), the
+    content warning and the resume prompt, whichever of them the story shows.
+    """
+    page.keyboard.press("t")
+    page.keyboard.press("Enter")
+    show_folders(page)
+    page.locator("[data-action='open-folder']").first.click()
+    page.wait_for_selector("[data-action='pick-story']", timeout=5000)
+    page.keyboard.press("1")
+    page.keyboard.press("Enter")
+    for _ in range(6):
+        if page.locator(".terminal-choice").count():
+            return
+        page.wait_for_timeout(500)
+        body = page.locator("body").inner_text()
+        if page.locator(".warning-panel").count():
+            page.keyboard.press("y")
+            page.keyboard.press("Enter")
+        elif "A save was found" in body:
+            page.keyboard.press("n")
+            page.keyboard.press("Enter")
+        elif "Name [" in body:
+            page.keyboard.press("Enter")
+    page.wait_for_selector(".terminal-choice", timeout=8000)
 
 
 # ---------------------------------------------------------------------------
@@ -72,6 +167,7 @@ class TestPageLoad:
 
     def test_folders_present(self, page_fresh: Page):
         """At least one folder entry (📁) should exist."""
+        show_folders(page_fresh)
         folders = page_fresh.locator("[data-action='open-folder']")
         assert folders.count() > 0, "Expected at least one folder in the library"
 
@@ -82,6 +178,7 @@ class TestPageLoad:
 
 class TestFolderNavigation:
     def _open_first_folder(self, page: Page):
+        show_folders(page)
         folder = page.locator("[data-action='open-folder']").first
         folder_name = folder.get_attribute("data-folder")
         folder.click()
@@ -130,13 +227,19 @@ class TestSettings:
         rows = page_fresh.locator(".terminal-settings-row")
         assert rows.count() > 0
 
+    def _open_typewriter_section(self, page: Page):
+        self._open_settings(page)
+        page.keyboard.press("1")
+        page.keyboard.press("Enter")
+        page.wait_for_selector(".terminal-settings-row", timeout=5000)
+
     def test_settings_has_enabled_row(self, page_fresh: Page):
-        self._open_settings(page_fresh)
+        self._open_typewriter_section(page_fresh)
         text = page_fresh.locator(".terminal-list").inner_text()
         assert "Enabled" in text
 
     def test_settings_has_speed_row(self, page_fresh: Page):
-        self._open_settings(page_fresh)
+        self._open_typewriter_section(page_fresh)
         text = page_fresh.locator(".terminal-list").inner_text()
         assert "Speed" in text
 
@@ -185,26 +288,7 @@ class TestTypewriterToggle:
 
 class TestGameplay:
     def _enter_first_story_in_folder(self, page: Page):
-        """Open first folder then pick first story; return to game screen."""
-        # Disable typewriter so choices appear immediately (default story text can exceed default timeouts)
-        page.keyboard.press("t")
-        page.keyboard.press("Enter")
-        page.locator("[data-action='open-folder']").first.click()
-        page.wait_for_selector("[data-action='pick-story']", timeout=5000)
-        page.keyboard.press("1")
-        page.keyboard.press("Enter")
-        # Handle content warning if present
-        page.wait_for_timeout(800)
-        if page.locator(".warning-panel").count():
-            page.keyboard.press("y")
-            page.keyboard.press("Enter")
-            page.wait_for_timeout(500)
-        # Handle resume prompt if present
-        if "A save was found" in (page.locator(".terminal-prose").first.inner_text() if page.locator(".terminal-prose").count() else ""):
-            page.keyboard.press("n")
-            page.keyboard.press("Enter")
-            page.wait_for_timeout(500)
-        page.wait_for_selector(".terminal-panel", timeout=8000)
+        enter_first_story(page)
 
     def test_story_panel_appears(self, page_fresh: Page):
         self._enter_first_story_in_folder(page_fresh)
@@ -289,7 +373,7 @@ class TestPagination:
 # ---------------------------------------------------------------------------
 
 class TestNoBrokenAssets:
-    def test_no_404_errors(self, page: Page):
+    def test_no_404_errors(self, page: Page, web_url):
         failed_urls = []
 
         def on_response(response):
@@ -297,15 +381,15 @@ class TestNoBrokenAssets:
                 failed_urls.append(response.url)
 
         page.on("response", on_response)
-        page.goto(BASE_URL)
-        page.wait_for_selector(".terminal-title-box", timeout=10000)
+        page.goto(web_url)
+        page.wait_for_selector(".terminal-title-box", timeout=LOAD_TIMEOUT)
         assert not failed_urls, f"404 responses for: {failed_urls}"
 
-    def test_no_js_errors_on_load(self, page: Page):
+    def test_no_js_errors_on_load(self, page: Page, web_url):
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(BASE_URL)
-        page.wait_for_selector(".terminal-title-box", timeout=10000)
+        page.goto(web_url)
+        page.wait_for_selector(".terminal-title-box", timeout=LOAD_TIMEOUT)
         assert not errors, f"JavaScript errors on load: {errors}"
 
 
@@ -316,33 +400,10 @@ class TestNoBrokenAssets:
 class TestDebugMode:
     """
     Tests for the - key debug mode toggle.
-    Run after deploy: requires .debug-panel, .debug-tag CSS classes in production.
-    """
+        """
 
     def _navigate_to_game(self, page: Page) -> None:
-        """Get to a game node: open first folder, pick first story, skip warnings/resume."""
-        # Disable typewriter so choices appear immediately (default story text can exceed default timeouts)
-        page.keyboard.press("t")
-        page.keyboard.press("Enter")
-        # Step 1: open the first folder
-        page.locator("[data-action='open-folder']").first.click()
-        page.wait_for_selector("[data-action='pick-story']", timeout=5000)
-        # Step 2: select the first story in the folder
-        page.keyboard.press("1")
-        page.keyboard.press("Enter")
-        # Step 3: handle content warning if present
-        page.wait_for_timeout(800)
-        if page.locator(".warning-panel").count():
-            page.keyboard.press("y")
-            page.keyboard.press("Enter")
-            page.wait_for_timeout(500)
-        # Step 4: handle resume prompt if present (start fresh for predictable state)
-        if "A save was found" in (page.locator(".terminal-prose").first.inner_text() if page.locator(".terminal-prose").count() else ""):
-            page.keyboard.press("n")
-            page.keyboard.press("Enter")
-            page.wait_for_timeout(500)
-        # Step 5: wait for choices to confirm we're at a game node
-        page.wait_for_selector(".terminal-choice", timeout=8000)
+        enter_first_story(page)
 
     def test_debug_panel_hidden_by_default(self, page_fresh: Page):
         self._navigate_to_game(page_fresh)

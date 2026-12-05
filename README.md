@@ -615,10 +615,12 @@ For engine internals, the full story format and design constraints, see [`CLAUDE
 ## Running Tests
 
 ```bash
-python -m pytest --ignore tests/test_web.py
+pip install -r requirements-dev.txt
+python -m playwright install chromium
+python -m pytest
 ```
 
-This is what CI runs. Node.js must be on your `PATH` for the web tests. `tests/test_web.py` is excluded because it drives the **deployed** GitHub Pages site through Playwright, so it cannot check your local changes. To check a web change locally, serve the repo root (see [Web Player](#web-player)) and test it in a browser.
+This is what CI runs. Node.js must be on your `PATH` for the web engine tests. `tests/test_web.py` drives the web player in Chromium through Playwright against a throwaway local server that serves your checkout, so it catches local web regressions. Set `CM_WEB_URL` to point it at another address, for example the deployed GitHub Pages site. Without Playwright installed that file is skipped (on CI it fails instead); `python -m pytest --ignore tests/test_web.py` is the fast run without a browser (about 5 s).
 
 If you edit `web/tokens.json`, regenerate the themes with `python scripts/build_tokens.py` (`--check` fails when output is stale).
 

@@ -62,7 +62,7 @@ pytest
 
 This includes JS engine parity checks — `tests/test_web_engine.py` shells out to `node --input-type=module` per assertion to exercise `web/engine.js` directly, so no separate JS test command is needed. Requires Node.js on `PATH`.
 
-`tests/test_web.py` (Playwright) runs against the **deployed** GitHub Pages site, not your checkout, so it can neither confirm nor break on local changes, and 13 of its tests currently fail on `main`. For a fast local run use `pytest --ignore=tests/test_web.py` (about 5 s). To check a local web change in a browser, serve the repo root — `python -m http.server 8766`, then open `http://localhost:8766/index.html` (`index.html` is at the root, not in `web/`) — and drive it with Playwright; stop the server afterwards.
+`tests/test_web.py` (Playwright, Chromium) runs against a local server it starts on the repo root, so it covers local `web/` changes. Install with `pip install -r requirements-dev.txt` and `python -m playwright install chromium`; set `CM_WEB_URL` to test another address such as the deployed site. It is skipped when Playwright is missing and takes about 15 s. For the fast no-browser run use `pytest --ignore=tests/test_web.py` (about 5 s).
 
 ---
 
