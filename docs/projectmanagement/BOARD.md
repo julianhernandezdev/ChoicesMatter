@@ -9,7 +9,7 @@ Current sprint snapshot. Update when work starts or finishes.
 | Item | Notes |
 |---|---|
 
-_Last shipped 2026-09-19: fresh-run name prompt (CLI), settings clamp parity, CLAUDE.md drift sync._
+_Last shipped 2026-12-02: web sagas, web design system and CRT theme, home showcase, stories-per-page default, stricter story validation._
 
 ---
 
@@ -17,7 +17,8 @@ _Last shipped 2026-09-19: fresh-run name prompt (CLI), settings clamp parity, CL
 
 | Item | Notes |
 |---|---|
-| Extract Settings Screen from Display | `show_settings_screen` + helpers into `src/settings_screen.py`; explicitly flagged "do after Default Settings ships" in BACKLOG.md |
+| Cross-Story Persistent State (Godot v1.0 Critical Path #2) | `global.*` flag namespace backed by `saves/global.json`; next in Critical Path order; no spec yet |
+| Extract Settings Screen from Display | `show_settings_screen` + helpers into `src/settings_screen.py`; unblocked since Default Settings shipped 2026-07-05 |
 
 ---
 
@@ -25,7 +26,10 @@ _Last shipped 2026-09-19: fresh-run name prompt (CLI), settings clamp parity, CL
 
 | Item | Date |
 |---|---|
-| **Chapters / Sagas** (Godot v1.0 Critical Path #1) — Plan 1 (CLI) implemented on `feat/chapters-cli`; awaiting merge; Plan 2 (web parity, `feat/chapters-web`) next. Saga picker row + home screen, chapter-entry seeds, `chapter_transition` / `saga_end`, destructive replay with confirmation, `--debug` unlock and `--seed`, cross-file validation with `--strict`, four-chapter example saga in `stories/sagas/` | 2026-09-21 |
+| Web home showcase — curated picks, release tags, saga chapter map, resume bar (`web/showcase.js`, #40); stories-per-page default 2 (#44); duplicate JSON keys rejected and unknown-key warnings in the validator (#39) | 2026-12-02 |
+| Web design system — `web/tokens.json`, generated themes, CRT phosphor theme and Theme setting (#36) | 2026-12-02 |
+| **Chapters / Sagas, web parity** (Godot v1.0 Critical Path #1, part 2) — saga rows, home screen, seeds, chaining endings, replay confirm, `?debug` / `?seed`, error rows, in terminal and reader mode; `web/saga.js` (#35). | 2026-12-02 |
+| **Chapters / Sagas, CLI** (Godot v1.0 Critical Path #1, part 1) — saga picker row + home screen, chapter-entry seeds, `chapter_transition` / `saga_end`, destructive replay with confirmation, `--debug` unlock and `--seed`, cross-file validation with `--strict`, four-chapter example saga in `stories/sagas/`. Implemented 2026-09-21, on main by 2026-11-20 | 2026-09-21 |
 | CLI: protagonist name prompt now asked at every fresh run (first launch, New game at the resume prompt, play again) via a new `Engine` `fresh_run_state` provider — web already did this; the CLI silently reused the first name. Verified with a real-`Display` scripted run (fails on the old code, passes on the new) | 2026-09-19 |
 | Settings clamp parity — JS settings are now range-checked at edit time (the Corruption subscreen previously clamped nothing) and on load; shipped default `scramble_frames` 85 was outside its own 1–50 range, so frames ranges widened to 1–200; Python `clamp_setting`/`corruption_timing` + JS helpers in `web/engine.js`, with cross-language parity tests. Verified in a localhost browser run | 2026-09-19 |
 | CLAUDE.md drift sync — Dependency Flow and Display Layer table corrected against `display.py`; `tests/test_docs_drift.py` fails when a public `Display` method or `src/*.py` module is not documented | 2026-09-19 |

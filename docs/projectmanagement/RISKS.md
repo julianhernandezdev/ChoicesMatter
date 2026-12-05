@@ -35,11 +35,13 @@ Active risks and open uncertainties. Resolved risks are kept for record.
 **Risk:** The v1.0 backlog includes format-breaking items (Chapters, Cross-Story Persistent State, Asset Association Layer) that add new top-level schema fields. If any ship post-v1.0, they break existing Godot plugins that have already been built against the frozen format.
 **Mitigation:** All three format-breaking features are in the v1.0 Critical Path section of the internal roadmap and must ship before the Signal API is frozen and the GDScript engine is written. Versioning discipline (no v1.0 tag until the path is clear) is the primary guard.
 **Impact:** High — a format change post-v1.0 forces a major version bump on the Godot plugin and breaks story authoring assumptions.
-**Update 2026-09-20:** The Chapters design is now the largest freeze item: `meta.saga_id`, `saga_title`, `chapter_label` and ending-node `next_story`, `exports`, `chapter_transition`, `saga_end` (decision log 2026-09-20). None of it is implemented yet.
+**Update 2026-09-20:** The Chapters design is now the largest freeze item: `meta.saga_id`, `saga_title`, `chapter_label` and ending-node `next_story`, `exports`, `chapter_transition`, `saga_end` (decision log 2026-09-20).
+**Update 2026-12-03:** Chapters is implemented and on main in the CLI and the web player (#35, 2026-12-02), so the format is built; the freeze items still open are Cross-Story Persistent State and the Asset Association Layer.
 
 ### Chapters scope growth can stall the Critical Path again
 **Risk:** Chapters started as the RFC's 9-step outline and is now a saga home screen, destructive replay, persistent entry seeds, debug unlock with a seed argument, cross-file validation and two web renderers per screen. The 2026-09-19 retro found zero Critical Path commits in four months because easier work won every session; a feature this size can recreate that stall by never reaching a first mergeable slice.
 **Mitigation:** Spec first, then two sequential plans (decision log 2026-09-20). Plan 1 (format, Python, CLI) ships and merges on its own before web parity starts, and Chapters stays ordered ahead of everything else on BOARD.md.
+**Update 2026-12-03:** Both plans shipped (CLI on main by 2026-11-20, web in #35 on 2026-12-02), so this risk did not materialise.
 **Impact:** High — Chapters gates the Signal API and the GDScript engine, so a stall here delays v1.0.
 
 ### Local-only design docs are invisible to worktrees and other branches
