@@ -17,6 +17,13 @@ export function loadLibrary(root) {
     }
     const meta = story.meta;
     if (!meta?.id || !story.nodes?.[meta.start_node] || meta.saga_id || byId.has(meta.id)) continue;
+    // A choice that leads to a missing node would break the game when its vote closes.
+    const missing = Object.values(story.nodes).flatMap((node) => node?.choices ?? [])
+      .map((choice) => choice?.next).filter((next) => !Object.hasOwn(story.nodes, next));
+    if (missing.length) {
+      console.warn(`Skipping ${path}: a choice references nonexistent node '${missing[0]}'`);
+      continue;
+    }
     byId.set(meta.id, { id: meta.id, title: meta.title, path, story });
   }
   return [...byId.values()].sort((a, b) => a.title.localeCompare(b.title));

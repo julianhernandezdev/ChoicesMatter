@@ -117,12 +117,12 @@ async function postScene(game) {
 async function close(game) {
   const message = game.message;
   if (!message) return false;
-  const scene = renderScene(game.session);
-  const result = closeVote(game.session);
-  if (!result) return false;
-  game.timer.stop();
-  game.message = null;
   try {
+    const scene = renderScene(game.session);
+    const result = closeVote(game.session);
+    if (!result) return false;
+    game.timer.stop();
+    game.message = null;
     await Promise.all(game.pending);
     scene.footer = "Vote closed";
     await message.edit({
