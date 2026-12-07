@@ -83,7 +83,7 @@ def main() -> None:
             return
 
         all_paths = root_paths + [p for paths in folders.values() for p in paths]
-        chapters = _collect_chapter_infos(all_paths)
+        chapters = _collect_chapter_infos(all_paths, standalone=True)
         graph = SagaGraph.build(chapters)
         progress = _build_progress(chapters, save_manager, gallery_manager)
 
@@ -216,7 +216,7 @@ def _prompt_name_state(
     return {"player_name": _resolve_player_name(entered, story.name_default or "", settings_name)}
 
 
-def _collect_chapter_infos(paths: Iterable[Path]) -> list[ChapterInfo]:
+def _collect_chapter_infos(paths: Iterable[Path], *, standalone: bool = False) -> list[ChapterInfo]:
     """Load every story and keep the saga chapters. Stories that fail to load are skipped.
 
     "Fail to load" includes a file that cannot be read or decoded (OSError; UnicodeDecodeError
@@ -229,7 +229,7 @@ def _collect_chapter_infos(paths: Iterable[Path]) -> list[ChapterInfo]:
             story = StoryLoader.load(path)
         except (StoryValidationError, OSError, ValueError):
             continue
-        if story.saga_id:
+        if story.saga_id or standalone:  # main() wants every story: the duplicate-id check compares them all
             infos.append(chapter_info_from_story(story))
     return infos
 
@@ -402,17 +402,20 @@ def _play_chapter(
 def _duplicate_chapters(
     graph: SagaGraph | None, chapters: Sequence[ChapterInfo] | None
 ) -> dict[Path, tuple[ChapterInfo, ChapterInfo]]:
-    """Files the graph rejected because their meta.id was already taken: path -> (loser, winner).
+    """Files whose meta.id an earlier file already uses, ignoring letter case: path -> (loser, winner).
 
-    `chapters` is the full list _collect_chapter_infos returned (it does not dedupe);
-    SagaGraph.build keeps the first chapter per story id and drops the rest.
+    `chapters` is the full list _collect_chapter_infos returned (it does not dedupe), in discovery
+    order; main() includes standalone stories. The first file keeps the id, the way SagaGraph.build
+    keeps the first chapter per story id. Case is ignored because saves, seeds and galleries are
+    files named after the id, and on Windows and macOS 'Forest' and 'forest' get the same files.
     """
     duplicates: dict[Path, tuple[ChapterInfo, ChapterInfo]] = {}
     if graph is None:
         return duplicates
+    first: dict[str, ChapterInfo] = {}
     for info in chapters or ():
-        winner = graph.chapter(info.story_id)
-        if winner is not None and winner.path != info.path:
+        winner = first.setdefault(info.story_id.casefold(), info)
+        if winner.path != info.path:
             duplicates[info.path] = (info, winner)
     return duplicates
 
@@ -425,13 +428,15 @@ def _saga_layout(
     A duplicate-id file whose saga is in the graph is hidden too: it is a chapter of that
     saga, and the saga's own error row already reports the duplicate. A duplicate whose saga
     is NOT in the graph is left visible so _build_entries can show it as an error row.
+    A duplicate the graph kept (its id clashes only ignoring case, or with a standalone
+    story) is laid out like any other chapter; _saga_entry puts the error on its saga's row.
     """
     anchors: dict[Path, Saga] = {}
     hidden: set[Path] = set()
     if graph is None:
         return anchors, hidden
     for path, (loser, _winner) in _duplicate_chapters(graph, chapters).items():
-        if loser.saga_id in graph.sagas:
+        if loser.saga_id in graph.sagas and graph.chapter(loser.story_id).path != path:
             hidden.add(path)
     for saga in graph.sagas.values():
         paths = [info.path for info in graph.chapters_of(saga)]
@@ -441,17 +446,31 @@ def _saga_layout(
     return anchors, hidden
 
 
-def _saga_entry(saga: Saga, graph: SagaGraph, progress: SagaProgress, index: int) -> dict:
+def _saga_entry(
+    saga: Saga,
+    graph: SagaGraph,
+    progress: SagaProgress,
+    index: int,
+    duplicates: dict[Path, tuple[ChapterInfo, ChapterInfo]],
+) -> dict:
     stats = graph.stats(saga, progress)
     anchor = graph.chapter(saga.entry) if saga.entry else graph.chapters_of(saga)[0]
+    # The graph compares chapters with each other, by exact id. It can keep a chapter whose id an
+    # earlier standalone story, or a chapter spelled in another case, already uses. That saga must
+    # not launch either, or the chapter would share the other story's saves.
+    problems = list(saga.problems)
+    for info in graph.chapters_of(saga):
+        if info.path in duplicates:
+            winner = duplicates[info.path][1]
+            problems.append(f"duplicate story id '{winner.story_id}': already used by '{winner.path.name}'")
     return {
         "index": index,
         "type": "saga",
         "saga_id": saga.saga_id,
         "path": anchor.path,
         "label": saga.title,
-        "error": bool(saga.problems),
-        "problems": list(saga.problems),
+        "error": bool(problems),
+        "problems": problems,
         "has_save": any(cid in progress.saves for cid in saga.chapters),
         "chapters_reached": stats.chapters_reached,
         "chapters_total": stats.chapters_total,
@@ -504,9 +523,9 @@ def _build_entries(
             continue
         index = len(entries) + 1
         if path in anchors and graph is not None:
-            entries.append(_saga_entry(anchors[path], graph, progress, index))
+            entries.append(_saga_entry(anchors[path], graph, progress, index, duplicates))
             continue
-        if path in duplicates:  # saga-tagged file the graph did not adopt: never playable
+        if path in duplicates:  # an earlier file already uses this id: never playable
             _loser, winner = duplicates[path]
             message = (
                 f"duplicate story id '{winner.story_id}': already used by '{winner.path.name}', "
