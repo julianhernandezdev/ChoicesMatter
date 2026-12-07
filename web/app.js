@@ -142,13 +142,15 @@ function _hexLuminance(hex) {
 function resolveColor(name) {
   if (!name) return 'var(--cm-choice-num)';
   if (name.charAt(0) === '#') {
-    // CRT has no hues: a raw hex becomes the phosphor level nearest its brightness.
-    if (document.documentElement.dataset.theme !== 'crt') return name;
+    // Anything but #rgb or #rrggbb gets the default: the value goes into a style attribute.
     var lum = _hexLuminance(name);
     if (lum === null) return 'var(--cm-choice-num)';
+    // CRT has no hues: a raw hex becomes the phosphor level nearest its brightness.
+    if (document.documentElement.dataset.theme !== 'crt') return name;
     return lum < 0.2 ? 'var(--cm-color-fg-dim)' : lum > 0.6 ? 'var(--cm-color-fg-strong)' : 'var(--cm-color-fg)';
   }
-  return COLOR_MAP[name] || 'var(--cm-choice-num)';
+  // Own keys only: every object also answers to 'constructor', 'toString' and so on.
+  return Object.hasOwn(COLOR_MAP, name) ? COLOR_MAP[name] : 'var(--cm-choice-num)';
 }
 
 function renderStyledLine(item, extraClass) {
