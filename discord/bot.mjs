@@ -2,13 +2,13 @@
 import { fileURLToPath } from "node:url";
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, EmbedBuilder, Events,
-  GatewayIntentBits, MessageFlags, SlashCommandBuilder, StringSelectMenuBuilder,
+  GatewayIntentBits, MessageFlags, PermissionFlagsBits, SlashCommandBuilder, StringSelectMenuBuilder,
 } from "discord.js";
 import { loadLibrary, searchLibrary } from "./library.mjs";
 import { renderResult, renderScene, renderWarnings } from "./render.mjs";
 import {
   MODES, QUORUM_OPTIONS, TIMER_OPTIONS, VISIBILITY_OPTIONS,
-  begin, castVote, closeVote, createSession, createVoteTimer, updateSettings,
+  begin, canEnd, castVote, closeVote, createSession, createVoteTimer, updateSettings,
 } from "./session.mjs";
 
 const { DISCORD_TOKEN, DISCORD_GUILD_ID } = process.env;
@@ -29,7 +29,7 @@ const command = new SlashCommandBuilder()
     .setDescription("Start a story in this channel; you become the host")
     .addStringOption((option) => option
       .setName("story").setDescription("Story to play").setRequired(true).setAutocomplete(true)))
-  .addSubcommand((sub) => sub.setName("stop").setDescription("End the game in this channel (host only)"));
+  .addSubcommand((sub) => sub.setName("stop").setDescription("End the game in this channel (host, or members with Manage Messages)"));
 
 // --- Messages ---
 
@@ -141,7 +141,7 @@ async function play(interaction) {
   const entry = library.find((e) => e.id === interaction.options.getString("story"));
   if (!entry) return whisper(interaction, "Unknown story. Pick one from the suggestions.");
   if (games.has(interaction.channelId)) {
-    return whisper(interaction, "A game is already running here. Its host can end it with /cm stop.");
+    return whisper(interaction, "A game is already running here. Its host, or a member with Manage Messages, can end it with /cm stop.");
   }
   if (!interaction.channel?.isSendable()) return whisper(interaction, "I can't post in this channel.");
 
@@ -163,7 +163,10 @@ async function play(interaction) {
 async function stop(interaction) {
   const game = games.get(interaction.channelId);
   if (!game) return whisper(interaction, "No game is running here.");
-  if (interaction.user.id !== game.session.hostId) return whisper(interaction, "Only the host can end the game.");
+  const isModerator = interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages);
+  if (!canEnd(game.session, interaction.user.id, isModerator)) {
+    return whisper(interaction, "Only the host or a member with Manage Messages can end the game.");
+  }
   endGame(game);
   await whisper(interaction, "Game ended.");
   if (game.message) await track(game, game.message.edit({ components: [] }));

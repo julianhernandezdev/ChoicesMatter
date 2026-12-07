@@ -36,6 +36,12 @@ export function begin(session) {
   return true;
 }
 
+// The host can end the game, and so can a moderator: bot.mjs passes whether the
+// member has Manage Messages in the channel. Anything but true counts as no.
+export function canEnd(session, userId, isModerator) {
+  return userId === session.hostId || isModerator === true;
+}
+
 export function sessionView(session) {
   return currentView(session.run);
 }
