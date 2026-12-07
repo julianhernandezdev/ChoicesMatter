@@ -240,7 +240,8 @@ class Display:
                 if node_count or est_time:
                     denom = "?" if ending_count == 1 else str(ending_count)
                     endings_str = f"{endings_found}/{denom}"
-                    stats = f"{node_count} nodes · {endings_str} endings · {est_time}"
+                    # est_time comes from the story file too. Same rule as the title: words, not styling orders.
+                    stats = f"{node_count} nodes · {endings_str} endings · {escape(est_time)}"
                     self.console.print(f"      [dim]{stats}[/dim]")
         self.console.print()
         if total_pages > 1:
