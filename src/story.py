@@ -14,6 +14,11 @@ _SAFE_STORY_ID = re.compile(r"^[A-Za-z0-9_.-]+$")
 _ENDING_TYPES = {"good", "bad", "neutral"}
 _OVERLAY_POSITIONS = {"before", "after"}
 _DELTA_RE = re.compile(r"^[+-]\d+$")
+# Characters a terminal acts on instead of printing: C0 controls other than tab and newline,
+# DEL, and C1 controls. rich drops only a few of them, so one ESC in a story file could
+# clear the player's screen or retitle the window.
+_CONTROL_CHAR = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+_ITEM_NAMES = {"choices": "choice", "insets": "inset", "overlays": "overlay"}
 
 StateValue = bool | int | str
 RequiresValue = bool | int | str | list[str]
@@ -94,9 +99,58 @@ class StoryLoader:
         result: dict = {}
         for key, value in pairs:
             if key in result:
-                raise StoryValidationError(f"duplicate key '{key}'")
+                # This runs inside json.loads, before _reject_control_chars, and quotes the
+                # key back, so escape any control character in it the same way.
+                shown = _CONTROL_CHAR.sub(lambda m: f"\\u{ord(m.group()):04x}", key)
+                raise StoryValidationError(f"duplicate key '{shown}'")
             result[key] = value
         return result
+
+    @staticmethod
+    def _reject_control_chars(raw: object, file_name: str) -> None:
+        # Every string in the file, keys included, whether the loader reads it or not. This runs
+        # before any other check, so no later error message can quote one of these characters.
+        # A loop, not recursion: JSON nested deeper than Python's recursion limit still parses.
+        pending: list[tuple[object, tuple | None]] = [(raw, None)]
+        while pending:
+            value, at = pending.pop()
+            if isinstance(value, dict):
+                for key in value:
+                    if _CONTROL_CHAR.search(key):
+                        raise StoryLoader._control_char_error(key, (key, at), file_name)
+                pending.extend((item, (key, at)) for key, item in reversed(value.items()))
+            elif isinstance(value, list):
+                pending.extend((value[i], (i, at)) for i in reversed(range(len(value))))
+            elif isinstance(value, str) and _CONTROL_CHAR.search(value):
+                raise StoryLoader._control_char_error(value, at, file_name)
+
+    @staticmethod
+    def _control_char_error(text: str, at: tuple | None, file_name: str) -> StoryValidationError:
+        # Name the spot the way the other load errors do (meta field 'title', node 'start'
+        # choice #1 field 'label'), with a JSON-style path for anything deeper. The character
+        # is written as its \uXXXX escape, never as itself.
+        path: list[str | int] = []
+        while at is not None:
+            step, at = at
+            path.append(step)
+        path.reverse()
+        words = ["top level"]
+        if len(path) > 1 and path[0] == "meta":
+            words, path = ["meta"], path[1:]
+        elif len(path) > 1 and path[0] == "nodes":
+            words, path = [f"node '{path[1]}'"], path[2:]
+            if len(path) > 1 and path[0] in _ITEM_NAMES and isinstance(path[1], int):
+                words.append(f"{_ITEM_NAMES[path[0]]} #{path[1] + 1}")
+                path = path[2:]
+        if path:
+            field = "".join(f"[{step}]" if isinstance(step, int) else f".{step}" for step in path)
+            words.append(f"field '{field.removeprefix('.')}'")
+        where = _CONTROL_CHAR.sub(lambda m: f"\\u{ord(m.group()):04x}", " ".join(words))
+        code = f"\\u{ord(_CONTROL_CHAR.search(text).group()):04x}"
+        return StoryValidationError(
+            f"'{file_name}': {where} contains control character {code} "
+            "(only tab and newline are allowed)"
+        )
 
     @staticmethod
     def discover(stories_dir: Path) -> list[Path]:
@@ -138,6 +192,8 @@ class StoryLoader:
             ) from e
         except json.JSONDecodeError as e:
             raise StoryValidationError(f"Invalid JSON in '{path.name}': {e}") from e
+
+        StoryLoader._reject_control_chars(raw, path.name)
 
         if not isinstance(raw, dict):
             raise StoryValidationError(f"'{path.name}': root must be a JSON object")
