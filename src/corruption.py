@@ -16,10 +16,13 @@ _LCG_A: int = 1664525
 _LCG_C: int = 1013904223
 _LCG_M: int = 2 ** 32
 
+# The intensity group accepts the same numbers as [0-9]*\.?[0-9]+ but can split a
+# digit run only one way, so a long run with no closing brace fails in linear time.
 _CORRUPT_RE = re.compile(
-    r"\{corrupt(?::([0-9]*\.?[0-9]+))?(?::(consistent|random))?(?::(decay|cascade))?\}(.*?)\{/corrupt\}",
+    r"\{corrupt(?::([0-9]+(?:\.[0-9]+)?|\.[0-9]+))?(?::(consistent|random))?(?::(decay|cascade))?\}(.*?)\{/corrupt\}",
     re.DOTALL,
 )
+_CORRUPT_CLOSE = "{/corrupt}"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -103,7 +106,11 @@ def resolve_corruption(
     last_end = 0
     span_index = 0
 
-    for match in _CORRUPT_RE.finditer(text):
+    # A tag that opens after the last {/corrupt} can never close, so the search
+    # stops there. Otherwise each such tag would rescan to the end of the text.
+    last_close = text.rfind(_CORRUPT_CLOSE)
+    search_end = last_close + len(_CORRUPT_CLOSE) if last_close != -1 else 0
+    for match in _CORRUPT_RE.finditer(text, 0, search_end):
         if match.start() > last_end:
             segments.append(text[last_end:match.start()])
         raw_intensity, raw_mode, raw_resolve_style, span_text = (
