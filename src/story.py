@@ -111,10 +111,11 @@ class StoryLoader:
         """Return (root_paths, {folder_name: sorted_paths}) for stories_dir."""
         if not stories_dir.exists():
             return [], {}
-        root = sorted(stories_dir.glob("*.json"))
+        # Only files are stories. A folder that happens to be called "x.json" is not one.
+        root = sorted(p for p in stories_dir.glob("*.json") if p.is_file())
         folders: dict[str, list[Path]] = {}
         for d in sorted(p for p in stories_dir.iterdir() if p.is_dir() and not p.name.startswith(".")):
-            paths = sorted(d.glob("*.json"))
+            paths = sorted(p for p in d.glob("*.json") if p.is_file())
             if paths:
                 folders[d.name] = paths
         return root, folders
@@ -138,6 +139,16 @@ class StoryLoader:
             ) from e
         except json.JSONDecodeError as e:
             raise StoryValidationError(f"Invalid JSON in '{path.name}': {e}") from e
+        except ValueError as e:
+            # json also gives up on a number longer than the 4,300 digits Python will
+            # convert. Still one broken story.
+            raise StoryValidationError(f"'{path.name}': {e}") from e
+        except RecursionError as e:
+            # Lists or objects nested deeper than Python is willing to follow.
+            raise StoryValidationError(f"'{path.name}': JSON is nested too deeply to read") from e
+        except OSError as e:
+            # A folder named like a story, or a file we are not allowed to open.
+            raise StoryValidationError(f"'{path.name}': file could not be read ({e.strerror})") from e
 
         if not isinstance(raw, dict):
             raise StoryValidationError(f"'{path.name}': root must be a JSON object")
