@@ -629,7 +629,12 @@ class StoryLoader:
         _CORRUPTION_MODES = {"consistent", "random"}
         _RESOLVE_STYLES = {"decay", "cascade"}
         if isinstance(value, (int, float)) and not isinstance(value, bool):
-            v = float(value)
+            try:
+                v = float(value)
+            except OverflowError:
+                # json.loads keeps whole numbers of any length, and float() gives up past
+                # about 1e308. Too big is still out of range: report it the way 1e400 is.
+                v = float("inf") if value > 0 else float("-inf")
             if not (0.0 <= v <= 1.0):
                 raise StoryValidationError(
                     f"'{filename}': node '{node_id}' corruption intensity must be 0.0–1.0, got {v}"
