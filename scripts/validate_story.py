@@ -288,6 +288,16 @@ def validate_sagas(paths: list[Path], strict: bool = False) -> tuple[list[str], 
     return warnings, errors
 
 
+# C0 controls except tab and newline, DEL, and C1 controls. Messages quote story text (keys,
+# node ids, labels) and file names; printed raw, these would drive the terminal.
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+
+def _escape_controls(text: str) -> str:
+    """text with each control character written as a visible escape such as \\u001b."""
+    return _CONTROL_CHAR_RE.sub(lambda m: f"\\u{ord(m.group()):04x}", text)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     strict = "--strict" in args
@@ -300,7 +310,7 @@ def main(argv: list[str] | None = None) -> int:
     total_errors = 0
 
     for path in paths:
-        print(f"Validating {path} ...", end=" ", flush=True)
+        print(f"Validating {_escape_controls(str(path))} ...", end=" ", flush=True)
         warnings, errors = validate_file(path)
 
         if not warnings and not errors:
@@ -308,9 +318,9 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print()
             for w in warnings:
-                print(f"  WARN  {w}")
+                print(f"  WARN  {_escape_controls(w)}")
             for e in errors:
-                print(f"  ERROR {e}")
+                print(f"  ERROR {_escape_controls(e)}")
 
         total_warnings += len(warnings)
         total_errors += len(errors)
@@ -319,9 +329,9 @@ def main(argv: list[str] | None = None) -> int:
     if saga_warnings or saga_errors:
         print("Saga checks:")
         for w in saga_warnings:
-            print(f"  WARN  {w}")
+            print(f"  WARN  {_escape_controls(w)}")
         for e in saga_errors:
-            print(f"  ERROR {e}")
+            print(f"  ERROR {_escape_controls(e)}")
     total_warnings += len(saga_warnings)
     total_errors += len(saga_errors)
 
