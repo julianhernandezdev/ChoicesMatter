@@ -86,8 +86,14 @@ export function deleteSave(storyId) {
   removeStoredItem(saveKey(storyId));
 }
 
+// Same idea as loadSave: a record of the wrong shape is treated as no endings
+// found yet. The story lists put endings_found.length straight into their markup.
 export function loadGallery(storyId) {
-  return loadJson(galleryKey(storyId), { story_id: storyId, endings_found: [] });
+  const empty = { story_id: storyId, endings_found: [] };
+  const gallery = loadJson(galleryKey(storyId), null);
+  if (!isPlainObject(gallery)) return empty;
+  if (!Array.isArray(gallery.endings_found) || !gallery.endings_found.every((n) => typeof n === "string")) return empty;
+  return gallery;
 }
 
 export function recordEnding(story, nodeId) {
