@@ -184,29 +184,27 @@ class SagaGraph:
 
     @staticmethod
     def _find_cycle(ids: list[str], internal: dict[str, list[str]]) -> list[str] | None:
+        # Depth-first with its own stack instead of recursion: recursing takes one Python
+        # frame per chapter, and a chain of about a thousand chapters hits the recursion limit.
         white, grey, black = 0, 1, 2
         color = {cid: white for cid in ids}
-        stack: list[str] = []
-
-        def visit(node: str) -> list[str] | None:
-            color[node] = grey
-            stack.append(node)
-            for nxt in internal[node]:
-                if color[nxt] == grey:
-                    return stack[stack.index(nxt):] + [nxt]
-                if color[nxt] == white:
-                    found = visit(nxt)
-                    if found:
-                        return found
-            stack.pop()
-            color[node] = black
-            return None
-
         for cid in ids:
-            if color[cid] == white:
-                found = visit(cid)
-                if found:
-                    return found
+            if color[cid] != white:
+                continue
+            color[cid] = grey
+            stack = [cid]
+            links = [iter(internal[cid])]  # links[i]: the targets of stack[i] not tried yet
+            while stack:
+                nxt = next(links[-1], None)
+                if nxt is None:
+                    color[stack.pop()] = black
+                    links.pop()
+                elif color[nxt] == grey:
+                    return stack[stack.index(nxt):] + [nxt]
+                elif color[nxt] == white:
+                    color[nxt] = grey
+                    stack.append(nxt)
+                    links.append(iter(internal[nxt]))
         return None
 
     # ------------------------------------------------------------------
