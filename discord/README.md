@@ -31,7 +31,7 @@ npm start
 - Saga chapters are not offered.
 - Corrupted text shows clean, and `{pause}` is ignored.
 - The protagonist name is the story's default; there is no name prompt.
-- Stories come from `web/stories.json` and are not validated here; run `python scripts/validate_story.py` on new ones.
+- Stories come from `web/stories.json` and are not fully validated here (a story with a choice that leads to a missing node is skipped, with a warning); run `python scripts/validate_story.py` on new ones.
 
 ## Tests
 
