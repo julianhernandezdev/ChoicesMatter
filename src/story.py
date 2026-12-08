@@ -795,9 +795,12 @@ class StoryLoader:
             elif isinstance(v, int):
                 result[k] = v
             elif isinstance(v, str):
-                if (v.startswith("+") or v.startswith("-")) and not _DELTA_RE.fullmatch(v):
+                # At most 9 digits: the engine runs int() on it, and int() refuses more than 4300.
+                if (v.startswith("+") or v.startswith("-")) and not (_DELTA_RE.fullmatch(v) and len(v) <= 10):
+                    # Quote only the start of a very long value, so the error fits on screen.
+                    shown = v if len(v) <= 20 else f"{v[:10]}... ({len(v)} characters)"
                     raise StoryValidationError(
-                        f"'{file_name}': {location} delta string '{v}' must be '+N' or '-N' (e.g. '+1', '-3')"
+                        f"'{file_name}': {location} delta string '{shown}' must be '+N' or '-N' with at most 9 digits (e.g. '+1', '-3')"
                     )
                 result[k] = v
             else:
