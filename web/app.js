@@ -312,16 +312,18 @@ function visibleLibrary() {
 }
 
 function menuEntryFor(entry) {
+  // A saga anchor comes first: a chapter the graph kept despite a clashing id is reported on its saga's row.
+  var saga = sagaLayoutInfo.anchors.get(entry.path);
+  if (saga) return { type: 'saga', entry: entry, saga: saga };
   var dup = sagaLayoutInfo.duplicates.get(entry.path);
   if (dup && !sagaLayoutInfo.hidden.has(entry.path)) {
     var winnerName = dup.winner.path.split('/').pop();
     return {
       type: 'error', entry: entry,
-      message: "duplicate story id '" + dup.loser.storyId + "': already used by '" + winnerName + "', so this file is ignored",
+      message: "duplicate story id '" + dup.winner.storyId + "': already used by '" + winnerName + "', so this file is ignored",
     };
   }
-  var saga = sagaLayoutInfo.anchors.get(entry.path);
-  return saga ? { type: 'saga', entry: entry, saga: saga } : { type: 'story', entry: entry };
+  return { type: 'story', entry: entry };
 }
 
 function isErrorEntry(me) {
@@ -2928,7 +2930,7 @@ async function loadLibrary() {
   library = entries.sort((a, b) => storyTitle(a).localeCompare(storyTitle(b)));
   const infos = cliOrder(library).map((entry) => chapterInfoFromStory(entry.path, entry.story));
   sagaGraph = buildSagaGraph(infos);
-  sagaLayoutInfo = sagaLayout(sagaGraph, infos.filter((info) => info.sagaId != null));
+  sagaLayoutInfo = sagaLayout(sagaGraph, infos);
   showcase = await loadShowcase();
   renderLibrary();
 }

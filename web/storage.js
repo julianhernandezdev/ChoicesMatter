@@ -61,7 +61,8 @@ function isFlagValue(value) {
 export function loadSave(storyId) {
   const save = loadJson(saveKey(storyId), null);
   if (!isPlainObject(save)) return null;
-  if (typeof save.story_id !== "string" || typeof save.current_node !== "string") return null;
+  // Another story's record under this key (same rule as SaveManager.load): not this story's save.
+  if (save.story_id !== storyId || typeof save.current_node !== "string") return null;
   if (!Array.isArray(save.history) || !save.history.every((n) => typeof n === "string")) return null;
   if (!isPlainObject(save.state) || !Object.values(save.state).every(isFlagValue)) return null;
   // The timestamp is display-only, so a bad one is blanked rather than rejecting the save.
@@ -102,6 +103,7 @@ export function loadHandoff(storyId) {
   if (!record || typeof record !== "object" || !record.state || typeof record.state !== "object") {
     return null;
   }
+  if (record.story_id !== storyId) return null; // same rule as SaveManager.load_handoff
   return record;
 }
 

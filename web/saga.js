@@ -49,27 +49,27 @@ function compareStrings(a, b) {
 }
 
 function findCycle(ids, internal) {
+  // Depth-first with its own stack instead of recursion: recursing takes one JS frame per
+  // chapter, and a chain of a few thousand chapters overflows the call stack.
   const WHITE = 0, GREY = 1, BLACK = 2;
   const color = new Map(ids.map((id) => [id, WHITE]));
-  const stack = [];
-  function visit(node) {
-    color.set(node, GREY);
-    stack.push(node);
-    for (const next of internal.get(node)) {
-      if (color.get(next) === GREY) return stack.slice(stack.indexOf(next)).concat(next);
-      if (color.get(next) === WHITE) {
-        const found = visit(next);
-        if (found) return found;
-      }
-    }
-    stack.pop();
-    color.set(node, BLACK);
-    return null;
-  }
   for (const id of ids) {
-    if (color.get(id) === WHITE) {
-      const found = visit(id);
-      if (found) return found;
+    if (color.get(id) !== WHITE) continue;
+    color.set(id, GREY);
+    const stack = [id];
+    const links = [internal.get(id)[Symbol.iterator]()]; // links[i]: targets of stack[i] not tried yet
+    while (stack.length) {
+      const step = links[links.length - 1].next();
+      if (step.done) {
+        color.set(stack.pop(), BLACK);
+        links.pop();
+      } else if (color.get(step.value) === GREY) {
+        return stack.slice(stack.indexOf(step.value)).concat(step.value);
+      } else if (color.get(step.value) === WHITE) {
+        color.set(step.value, GREY);
+        stack.push(step.value);
+        links.push(internal.get(step.value)[Symbol.iterator]());
+      }
     }
   }
   return null;
@@ -163,10 +163,22 @@ export class SagaGraph {
   }
 }
 
+// infos: every story in CLI file order, standalone ones (sagaId null) included. A saga chapter
+// whose id an earlier file already uses, ignoring letter case, stays in the graph but gets a
+// "duplicate story id" problem, so its saga never launches and shares no saves with that file.
+// This mirrors main.py (_duplicate_chapters / _saga_entry); the CLI ignores case because its
+// saves are files named after the id, and the web player keeps the same rule so one story set
+// is valid or invalid in both.
 export function buildSagaGraph(infos) {
+  const firstByFold = new Map();
+  for (const info of infos) {
+    const fold = info.storyId.toLowerCase();
+    if (!firstByFold.has(fold)) firstByFold.set(fold, info);
+  }
   const byId = new Map();
   const grouped = new Map();
   const duplicates = new Map();
+  const clashes = new Map();
   const addDuplicate = (sagaId, id) => {
     if (!duplicates.has(sagaId)) duplicates.set(sagaId, new Set());
     duplicates.get(sagaId).add(id);
@@ -179,6 +191,11 @@ export function buildSagaGraph(infos) {
       continue;
     }
     byId.set(info.storyId, info);
+    const first = firstByFold.get(info.storyId.toLowerCase());
+    if (first.path !== info.path) {
+      if (!clashes.has(info.sagaId)) clashes.set(info.sagaId, []);
+      clashes.get(info.sagaId).push(duplicateMessage(first));
+    }
     if (!grouped.has(info.sagaId)) grouped.set(info.sagaId, []);
     grouped.get(info.sagaId).push(info);
   }
@@ -211,6 +228,7 @@ export function buildSagaGraph(infos) {
     for (const dup of [...(duplicates.get(sagaId) || [])].sort()) {
       problems.push(`duplicate story id '${dup}'`);
     }
+    for (const message of clashes.get(sagaId) || []) problems.push(message);
 
     const incoming = new Set([...internal.values()].flat());
     const entries = ids.filter((id) => !incoming.has(id));
@@ -269,26 +287,36 @@ export function buildSagaGraph(infos) {
   return new SagaGraph(byId, sagas, depths, children);
 }
 
-// Files the graph rejected because their meta.id was already taken: path -> {loser, winner}.
-// infos is every saga-tagged ChapterInfo, duplicates included (the graph keeps the first per id).
-function duplicateChapters(graph, infos) {
+function duplicateMessage(winner) {
+  return `duplicate story id '${winner.storyId}': already used by '${winner.path.split("/").pop()}'`;
+}
+
+// Files whose meta.id an earlier file already uses, ignoring letter case: path -> {loser, winner}.
+// infos is every story in CLI file order, standalone included; the first file keeps the id.
+function duplicateChapters(infos) {
+  const first = new Map();
   const duplicates = new Map();
   for (const info of infos) {
-    const winner = graph.chapter(info.storyId);
-    if (winner && winner.path !== info.path) duplicates.set(info.path, { loser: info, winner });
+    const fold = info.storyId.toLowerCase();
+    if (!first.has(fold)) first.set(fold, info);
+    const winner = first.get(fold);
+    if (winner.path !== info.path) duplicates.set(info.path, { loser: info, winner });
   }
   return duplicates;
 }
 
 // anchors: path -> the saga rendered there; hidden: chapter paths folded into a saga row;
-// duplicates: rejected duplicate-id files. A duplicate whose saga is in the graph is hidden
-// (the saga's own error row reports it); otherwise it stays visible so it can show as an error row.
+// duplicates: files an earlier file's id rules out. A duplicate the graph dropped, whose saga
+// is in the graph, is hidden (the saga's own error row reports it); one whose saga is not in
+// the graph stays visible so it can show as an error row. A duplicate the graph kept (its id
+// clashes only in case, or with a standalone story) is laid out like any chapter, and its saga
+// row carries the problem from buildSagaGraph.
 export function sagaLayout(graph, infos = []) {
   const anchors = new Map();
   const hidden = new Set();
-  const duplicates = duplicateChapters(graph, infos);
+  const duplicates = duplicateChapters(infos);
   for (const [path, { loser }] of duplicates) {
-    if (graph.sagas.has(loser.sagaId)) hidden.add(path);
+    if (graph.sagas.has(loser.sagaId) && graph.chapter(loser.storyId).path !== path) hidden.add(path);
   }
   for (const saga of graph.sagas.values()) {
     const paths = graph.chaptersOf(saga).map((info) => info.path);
