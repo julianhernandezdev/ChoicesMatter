@@ -99,7 +99,7 @@ class SaveManager:
         return self.load(story_id) is not None
 
     def load(self, story_id: str) -> SaveState | None:
-        """Return the save for a story, or None when missing or unreadable."""
+        """Return the save for a story, or None when missing, unreadable or another story's."""
         path = self.save_path(story_id)
         if not path.exists():
             return None
@@ -107,7 +107,10 @@ class SaveManager:
         # reason to crash. Same deal as the seed files below: cannot read it, no save.
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-            return SaveState.from_dict(data)
+            save = SaveState.from_dict(data)
+            # The file name comes from the id, and Windows and macOS disks ignore letter case, so
+            # asking for 'Forest' can open forest.save.json. That save is another story's progress.
+            return save if save.story_id == story_id else None
         except (ValueError, KeyError, TypeError, OSError):
             return None
 
@@ -130,12 +133,13 @@ class SaveManager:
         return self.load_handoff(story_id) is not None
 
     def load_handoff(self, story_id: str) -> HandoffRecord | None:
-        """Return the seed for a chapter, or None when missing or unreadable."""
+        """Return the seed for a chapter, or None when missing, unreadable or another chapter's."""
         path = self.handoff_path(story_id)
         if not path.exists():
             return None
         try:
-            return HandoffRecord.from_dict(json.loads(path.read_text(encoding="utf-8")))
+            record = HandoffRecord.from_dict(json.loads(path.read_text(encoding="utf-8")))
+            return record if record.story_id == story_id else None  # same rule as load()
         except (ValueError, KeyError, TypeError, OSError):
             return None
 
