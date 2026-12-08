@@ -20,7 +20,7 @@ npm start
 ## Playing
 
 - `/cm play` starts a story; whoever runs it is the host. One game per channel.
-- `/cm stop` ends it (host only).
+- `/cm stop` ends it (the host, or a member with Manage Messages in that channel).
 - Everyone can vote and change their vote. Ties are broken at random.
 - The host's **Settings** button changes the open vote at any time: close rule (timer, host closes, quorum), timer length, quorum size, and whether counts are live or hidden. The full split always shows after a vote closes.
 - **Close now** (host) closes a vote in any mode. A vote with no votes never advances.
