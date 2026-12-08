@@ -739,7 +739,8 @@ class StoryLoader:
     @staticmethod
     def _validate_corruption_spans(text: str, location: str, filename: str) -> None:
         tokens = []
-        for m in re.finditer(r"\{corrupt(?::[^}]*)?\}|\{/corrupt\}", text):
+        # Every token ends in "}", so stop at the last one. Otherwise each "{corrupt:" would rescan to the end.
+        for m in re.finditer(r"\{corrupt(?::[^}]*)?\}|\{/corrupt\}", text[: text.rfind("}") + 1]):
             tokens.append(("open" if not m.group().startswith("{/") else "close", m.start(), m.group()))
 
         depth = 0

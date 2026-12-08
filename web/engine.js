@@ -15,7 +15,10 @@ export function substituteVars(text, state = {}) {
   });
 }
 
-const _CORRUPT_RE = /\{corrupt(?::([0-9]*\.?[0-9]+))?(?::(consistent|random))?(?::(decay|cascade))?\}([\s\S]*?)\{\/corrupt\}/g;
+// The intensity group accepts the same numbers as [0-9]*\.?[0-9]+ but can split a
+// digit run only one way, so a long run with no closing brace fails in linear time.
+const _CORRUPT_RE = /\{corrupt(?::([0-9]+(?:\.[0-9]+)?|\.[0-9]+))?(?::(consistent|random))?(?::(decay|cascade))?\}([\s\S]*?)\{\/corrupt\}/g;
+const _CORRUPT_CLOSE = "{/corrupt}";
 
 function _textSeed(text, index) {
   const combined = text + String(index);
@@ -43,8 +46,12 @@ export function resolveCorruption(text, nodeCorruption) {
   let spanIndex = 0;
   let match;
   _CORRUPT_RE.lastIndex = 0;
+  // A tag that opens after the last {/corrupt} can never close, so the search
+  // stops there. Otherwise each such tag would rescan to the end of the text.
+  const lastClose = text.lastIndexOf(_CORRUPT_CLOSE);
+  const searched = lastClose === -1 ? "" : text.slice(0, lastClose + _CORRUPT_CLOSE.length);
 
-  while ((match = _CORRUPT_RE.exec(text)) !== null) {
+  while ((match = _CORRUPT_RE.exec(searched)) !== null) {
     if (match.index > lastEnd) {
       segments.push(text.slice(lastEnd, match.index));
     }
