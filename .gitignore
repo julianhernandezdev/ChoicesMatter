@@ -45,3 +45,6 @@ notion_export/
 # Discord bot spike (token and installed packages)
 discord/.env
 discord/node_modules/
+
+# Pip wheel downloads
+*.whl
