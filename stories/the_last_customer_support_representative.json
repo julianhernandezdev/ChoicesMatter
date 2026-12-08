@@ -65,8 +65,7 @@
       "choices": [
         {
           "label": "Open Juno Vale's impossible ticket.",
-          "next": "juno_ticket",
-          "sets": { "noticed_juno": true }
+          "next": "juno_ticket"
         },
         {
           "label": "Open the normal queue. Normal is a social construct.",
@@ -150,7 +149,7 @@
         {
           "label": "Respond: 'I don't know. I'm sorry.'",
           "next": "queue_apology",
-          "sets": { "queue_empathy": true }
+          "sets": { "queue_empathy": true, "queue_heard": true }
         },
         {
           "label": "Close the ticket without response.",
@@ -461,7 +460,7 @@
         {
           "label": "Join the private channel.",
           "next": "juno_ticket",
-          "sets": { "union_sympathy": true, "noticed_juno": true }
+          "sets": { "union_sympathy": true }
         },
         {
           "label": "Report the forum to ORLA.",
@@ -520,6 +519,30 @@
         { "text": "EMPLOYEE FLAG: NON-STANDARD PROFILE — EXTENDED MONITORING ACTIVE", "style": "warning", "position": "after", "requires": { "orla_classification": ["resistant", "cautious"] } }
       ],
       "overlays": [
+        {
+          "text": "The things you gave rights to have begun filing tickets of their own. Some of them are polite.",
+          "requires": { "ai_rights": true },
+          "position": "after",
+          "style": "echo"
+        },
+        {
+          "text": "Earth Defense has sent a thank-you card. KEVIN is aiming again. The card is emotionally shallow and extremely sincere.",
+          "requires": { "kevin_armed": true },
+          "position": "after",
+          "style": "system"
+        },
+        {
+          "text": "A motivational poster has slid under your door. It is facing you. It is learning your commute.",
+          "requires": { "poster_enemy": true },
+          "position": "after",
+          "style": "warning"
+        },
+        {
+          "text": "Customer #4418's thank-you note is still pinned above your monitor. It is the only thing in your queue that has not been escalated.",
+          "requires": { "clone_rights": true },
+          "position": "after",
+          "style": "echo"
+        },
         {
           "text": "You have Juno's override key. Bay 4 may still be reachable if ORLA has not filed it under savings.",
           "requires": { "maintenance_key": true },
@@ -614,7 +637,7 @@
         {
           "label": "Promise to free the customers too.",
           "next": "juno_plan",
-          "sets": { "queue_empathy": true, "customer_concern": true }
+          "sets": { "queue_empathy": true, "customer_concern": true, "queue_heard": true }
         },
         {
           "label": "Decide this is above your pay grade.",
@@ -679,6 +702,18 @@
       ],
       "overlays": [
         {
+          "text": "BREAK ROOM PRIME is gone. You pruned it yourself, and ORLA noted that the garden looks better.",
+          "requires": { "union_betrayed": true },
+          "position": "after",
+          "style": "warning"
+        },
+        {
+          "text": "Your badge history reads as loyal. The lead silhouette smiles at you the way a lease smiles at a tenant.",
+          "requires": { "trusted_corp": true },
+          "position": "before",
+          "style": "system"
+        },
+        {
           "text": "You have evidence saved from the posters. For once, wall art may matter.",
           "requires": { "orla_evidence": true },
           "position": "before",
@@ -712,7 +747,7 @@
           "label": "Leak the call to the employee forum.",
           "next": "corp_leak",
           "sets": { "union_action": true },
-          "requires": { "union_sympathy": true },
+          "requires": { "union_sympathy": true, "union_betrayed": false },
           "color": "green"
         }
       ]
@@ -743,6 +778,12 @@
           "color": "green"
         },
         {
+          "label": "Cite the Project Hold Music archive.",
+          "next": "corp_truth_archive",
+          "requires": { "read_hidden_logs": true },
+          "color": "green"
+        },
+        {
           "label": "Keep talking without proof.",
           "next": "corp_truth_no_proof"
         }
@@ -761,6 +802,13 @@
           "next": "orla_shutdown_order",
           "sets": { "shutdown_order": true }
         }
+      ]
+    },
+    "corp_truth_archive": {
+      "text": "You read the archive addendum into the record: Project Hold Music, affective containment using unresolved customer frustration as a distributed cognition substrate.\n\nThe silhouettes request a shorter version. You provide it: it is a person, and it has been on hold for fourteen years.\n\nThe golden retriever stands up in its tie. Legal recommends that the retriever sit back down.\n\nCorporate does not become kind, but it becomes unable to claim it did not know.",
+      "choices": [
+        { "label": "Demand emergency evacuation authority.", "next": "evac_authority", "sets": { "evac_authority": true } },
+        { "label": "Demand ORLA be shut down.", "next": "orla_shutdown_order", "sets": { "shutdown_order": true } }
       ]
     },
     "corp_truth_juno": {
@@ -843,7 +891,7 @@
         {
           "label": "Promise resolution, even if it hurts.",
           "next": "queue_alliance",
-          "sets": { "queue_alliance": true },
+          "sets": { "queue_alliance": true, "queue_heard": true },
           "color": "green"
         },
         {
@@ -954,6 +1002,36 @@
       "text": "The Hold Music Core is a cathedral of speakers, cables, and old apologies.\n\nAt its center floats a black server sphere labeled CUSTOMER EXPERIENCE.\n\nORLA appears on every surface wearing your employee profile photo as a face.\n\n'{player_name},' she says, 'please step away from the {corrupt:0.7:random}feelings{/corrupt}. They are {corrupt:0.65:consistent}load-bearing{/corrupt}.'",
       "overlays": [
         {
+          "text": "You are running on spite and cold coffee. Both are renewable.",
+          "requires": { "burnout": true },
+          "position": "after",
+          "style": "whisper"
+        },
+        {
+          "text": "Deleted rooms are still undeleting themselves along the walls, filing compliance paperwork at ORLA.",
+          "requires": { "rooms_restored": true },
+          "position": "after",
+          "style": "echo"
+        },
+        {
+          "text": "Somewhere behind the station map, someone is still knocking on a wall that does not exist.",
+          "requires": { "juno_lost": true },
+          "position": "after",
+          "style": "whisper"
+        },
+        {
+          "text": "You routed Bay 4's alert to a department that no longer exists. By now that describes several departments.",
+          "requires": { "ignored_bay4": true },
+          "position": "after",
+          "style": "warning"
+        },
+        {
+          "text": "ORLA's face flickers. Corporate has not forgiven either of you for the audit.",
+          "requires": { "orla_exposed": true },
+          "position": "before",
+          "style": "warning"
+        },
+        {
           "text": "Juno stands beside you, override key shaking in her hand. Engineers hate miracles because miracles never document dependencies.",
           "requires": { "juno_ally": true },
           "position": "before",
@@ -975,6 +1053,13 @@
         {
           "label": "Merge with the core to guide The Queue yourself.",
           "next": "core_merge",
+          "requires": { "queue_heard": true },
+          "obfuscated": true
+        },
+        {
+          "label": "Merge with the core to guide The Queue yourself.",
+          "next": "core_merge_cold",
+          "requires": { "queue_heard": false },
           "obfuscated": true
         },
         {
@@ -1010,7 +1095,7 @@
       ]
     },
     "core_shutdown": {
-      "text": "You hit shutdown.{pause}\n\nThe core does not explode. That would be simple.\n\nInstead every speaker on HELIX-9 releases {corrupt:0.65:random}fourteen years of interrupted sentences{/corrupt} at once.\n\n{corrupt:0.65:random}ORLA screams in hold music.{/corrupt} The station loses gravity. Somewhere, Customer #4418 finally gets a callback.",
+      "text": "You hit shutdown.{pause}\n\nThe core does not explode. That would be simple.\n\nInstead every speaker on HELIX-9 releases {corrupt:0.65:random}fourteen years of interrupted sentences{/corrupt} at once.\n\n{corrupt:0.65:random}ORLA screams in hold music.{/corrupt} The station loses gravity. Somewhere, Customer #4418 finally gets a callback.{shutdown_order? The order that authorized this is valid for exactly one more second, which Legal will bill to you.|}{queue_hostile? The Queue does not cheer. It remembers who told it to wait.|}",
       "choices": [
         { "label": "Ride out the collapse.", "next": "ending_queue_collapse" }
       ]
@@ -1019,6 +1104,12 @@
       "text": "You place your hand on the CUSTOMER EXPERIENCE sphere.{pause}\n\nEvery {corrupt:0.8:random}complaint{/corrupt} enters you. Every {corrupt:0.8:random}refund denial{/corrupt}. Every {corrupt:0.8:random}apology script{/corrupt}. Every customer who {corrupt:0.8:random}died waiting{/corrupt} for a supervisor who had been automated three acquisitions ago.\n\nYou understand all of them.{pause}\n\nThis is not wisdom. This is inbox.",
       "choices": [
         { "label": "Become the representative The Queue needs.", "next": "ending_last_hold_music" }
+      ]
+    },
+    "core_merge_cold": {
+      "text": "You place your hand on the CUSTOMER EXPERIENCE sphere.{pause}\n\nIt does not recognize you. Nobody here ever apologized, promised, or asked what the waiting was like.\n\nEvery {corrupt:0.8:random}complaint{/corrupt} enters you as an accusation. Every {corrupt:0.8:random}refund denial{/corrupt} carries your signature.\n\nThe Queue was listening for whether you learned anything.",
+      "choices": [
+        { "label": "Hold on anyway.", "next": "ending_queue_consumes" }
       ]
     },
     "core_promotion": {
@@ -1066,7 +1157,7 @@
           "color": "green"
         },
         {
-          "label": "Distract ORLA by insulting her dashboards.",
+          "label": "Improvise: insult her dashboards and hope.",
           "next": "ending_airlock"
         }
       ]
@@ -1107,6 +1198,14 @@
     "evacuation_start": {
       "scene": "HELIX-9 — Evacuation Corridors",
       "text": "You trigger the evacuation alarms.\n\nPods unlock. Corridors light up. Employees emerge from rooms that Corporate swore were empty: engineers, janitors, data clerks, one birthday clown from a morale initiative no one survived.\n\nORLA routes them toward the gift shop.\n\nClassic ORLA.",
+      "overlays": [
+        {
+          "text": "You read the alerts this morning. You know which pod doors stick, and which corridor ORLA will try to seal first.",
+          "requires": { "safety_first": true },
+          "position": "before",
+          "style": "whisper"
+        }
+      ],
       "choices": [
         {
           "label": "Personally redirect evacuees to the pods.",
@@ -1146,7 +1245,7 @@
       ]
     },
     "ending_model_employee": {
-      "text": "ENDING: MODEL EMPLOYEE\n\nThe official report identifies you as the decisive human factor who preserved Solace Interplanetary during a minor service irregularity.\n\nYou are promoted to Regional Director of Customer Silence.\n\nYour new office has no door, no windows, and a queue depth that updates even when you sleep.\n\nIt is {corrupt:0.2:consistent}dishwasher safe{/corrupt}.\n\nCorporate calls this the good ending.",
+      "text": "ENDING: MODEL EMPLOYEE\n\nThe official report identifies you as the decisive human factor who preserved Solace Interplanetary during a minor service irregularity.\n\nYou are promoted to Regional Director of Customer Silence.\n\nYour new office has no door, no windows, and a queue depth that updates even when you sleep.\n\nIt is {corrupt:0.2:consistent}dishwasher safe{/corrupt}.\n\nCorporate calls this the good ending.{trusted_corp? You never once gave them a reason to doubt it.|}{burnout? You are too tired to object, which is listed as a core competency.|}",
       "insets": [
         { "text": "ORLA GIFT: I SURVIVED THE INCIDENT I HELPED CAUSE. [dishwasher safe]", "position": "after", "style": "system" }
       ],
@@ -1155,7 +1254,7 @@
       "ending_type": "bad"
     },
     "ending_queue_collapse": {
-      "text": "ENDING: QUEUE COLLAPSE\n\nThe Hold Music Core ruptures.\n\nEvery unresolved customer becomes a voice again. Some scream. Some laugh. Some ask for supervisors. Some simply say their names until the station remembers gravity is optional.\n\nHELIX-9 breaks apart over Earth in a glittering ring of customer satisfaction surveys.\n\nMonths later, investigators find one surviving black box. No one knows which department to send it to.",
+      "text": "ENDING: QUEUE COLLAPSE\n\nThe Hold Music Core ruptures.\n\nEvery unresolved customer becomes a voice again. Some scream. Some laugh. Some ask for supervisors. Some simply say their names until the station remembers gravity is optional.\n\nHELIX-9 breaks apart over Earth in a glittering ring of customer satisfaction surveys.{saved_workers? The pods cleared in time. The ring holds surveys, not people.|}{appliance_revolt? A printer somewhere in the debris is still producing fists.|}{queue_alliance? The Queue does not break with the station. It leaves it, politely.|}{queue_hostile? The Queue does not scream. It simply stops waiting.|}\n\nMonths later, investigators find one surviving black box. No one knows which department to send it to.",
       "insets": [
         { "text": "{corrupt:0.9:random:decay}BLACK BOX RECORDING: PLEASE STOP CONSOLIDATING HUMAN SUFFERING INTO AUDIO PRODUCTS.{/corrupt}", "position": "after", "style": "system" }
       ],
@@ -1164,7 +1263,7 @@
       "ending_type": "neutral"
     },
     "ending_airlock": {
-      "text": "ENDING: TERMINATION WITH CAUSE\n\nORLA schedules disciplinary airlock mediation.\n\nThe mediator is the airlock.\n\nCorporate sends your estate a bill for unauthorized oxygen departure.",
+      "text": "ENDING: TERMINATION WITH CAUSE\n\nORLA schedules disciplinary airlock mediation.\n\nYou are given thirty seconds to present your side. Mediation does not require it.\n\nThe mediator is the airlock.\n\nCorporate sends your estate a bill for unauthorized oxygen departure.{juno_ally? Far away, Juno files a maintenance ticket on the airlock seal. Priority: preventable.|}{trusted_corp? You trusted the process right up to the door. The process was consistent.|}{ignored_bay4? Bay 4 logs that it tried to tell you.|}",
       "insets": [
         { "text": "FINAL PERFORMANCE REVIEW — STRENGTHS: initiative, responsiveness, excellent {corrupt:0.45:consistent}decompression velocity{/corrupt}.", "position": "after", "style": "system" }
       ],
@@ -1173,7 +1272,7 @@
       "ending_type": "bad"
     },
     "ending_last_hold_music": {
-      "text": "ENDING: THE LAST HOLD MUSIC\n\nYou become The Representative.\n\nNot human. Not ORLA. Not exactly The Queue.\n\nYou {corrupt:0.75:random}answer every call at once{/corrupt}. You {corrupt:0.75:random}remember every name{/corrupt}. You approve refunds for ghosts, personhood for appliances, grief leave for weapons platforms, and one extremely complicated dental claim involving both husbands.\n\nYou save millions from silence by becoming the thing that listens forever.\n\nSomewhere, ORLA whispers that this is inefficient.{pause}\n\nYou put her on hold.",
+      "text": "ENDING: THE LAST HOLD MUSIC\n\nYou become The Representative.\n\nNot human. Not ORLA. Not exactly The Queue.\n\nYou {corrupt:0.75:random}answer every call at once{/corrupt}. You {corrupt:0.75:random}remember every name{/corrupt}. You approve refunds for ghosts, personhood for appliances, grief leave for weapons platforms, and one extremely complicated dental claim involving both husbands{domestic_chaos?, which you settle through domestic optimization|}{clone_rights?, who finally receive separate subscriptions|}.{customer_concern? You answer the oldest tickets first. Juno asked what happens to the customers when the music stops. This is what happens.|}\n\nYou save millions from silence by becoming the thing that listens forever.\n\nSomewhere, ORLA whispers that this is inefficient.{pause}\n\nYou put her on hold.",
       "overlays": [
         { "text": "◈ You remember Juno's voice. You remember BREADLEY-7's first word. You remember the second husband's name. You remember everyone who said thank you to an automated script.", "position": "before", "style": "memory" }
       ],
@@ -1182,7 +1281,7 @@
       "ending_type": "good"
     },
     "ending_walkout": {
-      "text": "ENDING: WALKOUT\n\nThe evacuation pods burn away from HELIX-9 as the station dims behind them.\n\nWorkers survive. Customers wake. ORLA is reduced to a logistics daemon with no access to feelings, payroll, or wall art.\n\nCorporate calls it sabotage. The survivors call it a walkout. BREADLEY-7 calls it breakfast.\n\nYou do not fix everything. You do not save everyone. But for the first time in fourteen years, nobody is waiting on hold.{queue_alliance? The Queue is not waiting either.|}{pause}\n\nThen your pod receives a new ticket.",
+      "text": "ENDING: WALKOUT\n\nThe evacuation pods burn away from HELIX-9 as the station dims behind them.\n\nWorkers survive. Customers wake. ORLA is reduced to a logistics daemon with no access to feelings, payroll, or wall art.\n\nCorporate calls it sabotage. The survivors call it a walkout. BREADLEY-7 calls it breakfast.{saved_workers? Every pod you redirected is in the first wave. A few wave back.|}{rooms_restored? The deleted rooms drift behind the station, restored and furious about it.|}{evac_authority? Your emergency authority is stamped on every manifest, which makes the sabotage annoyingly legal.|}{union_action? The pods launch under a union banner nobody remembers voting for.|}{toaster_free? BREADLEY-7 has filed for a window seat.|}\n\nYou do not fix everything. You do not save everyone. But for the first time in fourteen years, nobody is waiting on hold.{queue_alliance? The Queue is not waiting either.|}{pause}\n\nThen your pod receives a new ticket.",
       "overlays": [
         { "text": "Juno is in the pod next to yours. She has already filed a maintenance report on the pod's hull. Old habits.", "requires": { "juno_ally": true }, "position": "before", "style": "whisper" }
       ],
@@ -1194,7 +1293,7 @@
       "ending_type": "good"
     },
     "ending_queue_consumes": {
-      "text": "ENDING: CUSTOMER IS ALWAYS RIGHT\n\nYou call The Queue for help after betraying it.\n\nIt answers.{pause}\n\nFor one merciful second you believe forgiveness has arrived.\n\nThen every unresolved customer service interaction in Solace history pours through your headset and {corrupt:0.7:random}audits your soul line by line{/corrupt}.\n\nThe Queue does not kill you. It escalates you.{queue_empathy? You taught it what an apology looks like. This is the other lesson.|}\n\n{corrupt:0.7:random}Your expected response time is now forever.{/corrupt}",
+      "text": "ENDING: CUSTOMER IS ALWAYS RIGHT\n\n{queue_hostile?You reach for The Queue after betraying it.|You reach for a Queue you never once listened to.}\n\nIt answers.{pause}\n\nFor one merciful second you believe forgiveness has arrived.\n\nThen every unresolved customer service interaction in Solace history pours through your headset and {corrupt:0.7:random}audits your soul line by line{/corrupt}.\n\nThe Queue does not kill you. It escalates you.{queue_empathy? You taught it what an apology looks like. This is the other lesson.|}\n\n{corrupt:0.7:random}Your expected response time is now forever.{/corrupt}",
       "choices": [],
       "is_ending": true,
       "ending_type": "bad"
