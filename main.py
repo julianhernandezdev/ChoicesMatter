@@ -220,8 +220,9 @@ def _collect_chapter_infos(paths: Iterable[Path]) -> list[ChapterInfo]:
     """Load every story and keep the saga chapters. Stories that fail to load are skipped.
 
     "Fail to load" includes a file that cannot be read or decoded (OSError; UnicodeDecodeError
-    is a ValueError): StoryLoader.load only wraps JSON syntax errors, and this runs over every
-    story in every folder on each picker refresh, so one bad file must not take the picker down.
+    is a ValueError): StoryLoader.load wraps those in StoryValidationError, but this runs over
+    every story in every folder on each picker refresh, so one bad file must not take the
+    picker down.
     """
     infos: list[ChapterInfo] = []
     for path in paths:
