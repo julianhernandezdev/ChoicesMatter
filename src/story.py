@@ -625,12 +625,17 @@ class StoryLoader:
                 raise StoryValidationError(
                     f"'{file_name}': {location} field 'position' must be 'before' or 'after'"
                 )
+            style = overlay_data.get("style")
+            if style is not None and not isinstance(style, str):
+                raise StoryValidationError(
+                    f"'{file_name}': {location} field 'style' must be a string if provided"
+                )
             overlays.append(
                 Overlay(
                     text=StoryLoader._required_string(overlay_data, "text", file_name, location),
                     requires=StoryLoader._parse_requires(overlay_data.get("requires", {}), file_name, f"{location} field 'requires'"),
                     position=position,
-                    style=overlay_data.get("style") if "style" in overlay_data else None,
+                    style=style,
                 )
             )
         return overlays
@@ -653,11 +658,16 @@ class StoryLoader:
                 raise StoryValidationError(
                     f"'{file_name}': {location} field 'position' must be 'before' or 'after'"
                 )
+            style = inset_data.get("style")
+            if style is not None and not isinstance(style, str):
+                raise StoryValidationError(
+                    f"'{file_name}': {location} field 'style' must be a string if provided"
+                )
             insets.append(
                 Inset(
                     text=StoryLoader._required_string(inset_data, "text", file_name, location),
                     position=position,
-                    style=inset_data.get("style") if "style" in inset_data else None,
+                    style=style,
                     requires=StoryLoader._parse_requires(inset_data.get("requires", {}), file_name, f"{location} field 'requires'"),
                 )
             )
