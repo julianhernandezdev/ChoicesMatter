@@ -23,6 +23,13 @@ _ITEM_NAMES = {"choices": "choice", "insets": "inset", "overlays": "overlay"}
 StateValue = bool | int | str
 RequiresValue = bool | int | str | list[str]
 
+# A choice colour is one colour: a name, #rrggbb, color(N) or rgb(R,G,B), optionally after "dim".
+# One word, so there is no room for brackets, a link or a second colour.
+_COLOR_RE = re.compile(
+    r"(?:dim\s+)?(?:[a-z][a-z0-9_]*|#[0-9a-f]{6}|color\([0-9]{1,3}\)|rgb\([0-9]{1,3},[0-9]{1,3},[0-9]{1,3}\))",
+    re.IGNORECASE | re.ASCII,
+)
+
 
 @dataclass
 class Choice:
@@ -276,6 +283,11 @@ class StoryLoader:
                         f"'{path.name}': node '{node_id}' field 'choice_number_color' must be a non-empty string if provided"
                     )
                 choice_number_color = cnc_raw.strip()
+                if not _COLOR_RE.fullmatch(choice_number_color):
+                    raise StoryValidationError(
+                        f"'{path.name}': node '{node_id}' field 'choice_number_color' must be one color: "
+                        "a name, '#rrggbb', 'color(N)' or 'rgb(R,G,B)', optionally after 'dim'"
+                    )
 
             corruption_raw = node_data.get("corruption")
             corruption: float | dict | None = None
@@ -590,6 +602,11 @@ class StoryLoader:
                         f"'{file_name}': {location} field 'color' must be a non-empty string if provided"
                     )
                 choice_color = color_raw.strip()
+                if not _COLOR_RE.fullmatch(choice_color):
+                    raise StoryValidationError(
+                        f"'{file_name}': {location} field 'color' must be one color: "
+                        "a name, '#rrggbb', 'color(N)' or 'rgb(R,G,B)', optionally after 'dim'"
+                    )
             obfuscated_raw = choice_data.get("obfuscated", False)
             if not isinstance(obfuscated_raw, bool):
                 raise StoryValidationError(

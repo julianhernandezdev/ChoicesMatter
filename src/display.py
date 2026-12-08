@@ -12,6 +12,9 @@ from rich.table import Table
 from rich.text import Text
 from rich.markup import escape
 from rich.rule import Rule
+from rich.style import Style
+from rich.color import ColorParseError
+from rich.highlighter import ReprHighlighter
 from rich import box
 
 from .config import BUILTIN_PLAYER_NAME, load_settings, save_settings, SETTINGS_SECTIONS, _get_draft_value, _set_draft_value, apply_section_defaults, clamp_setting, corruption_timing
@@ -145,6 +148,16 @@ def _truncate_author(author: str) -> str:
     if len(author) <= MAX_AUTHOR_LEN:
         return author
     return author[:MAX_AUTHOR_LEN].rstrip() + "..."
+
+
+def _choice_number_style(color: str) -> Style | None:
+    # The loader lets a choice colour through only as one colour, maybe after "dim". It goes
+    # into a Style here, never into markup, so it cannot turn into a tag or a link.
+    *dim, name = color.lower().split()
+    try:
+        return Style(color=name, bold=True, dim=dim == ["dim"])
+    except ColorParseError:
+        return None  # a name Rich does not know: the number looks the way it always has for those
 
 
 
@@ -304,14 +317,22 @@ class Display:
             if stagger:
                 time.sleep(stagger)
         for i, choice in enumerate(choices, start=1):
-            num_color = choice.color or choice_number_color or "cyan"
+            num_style = _choice_number_style(choice.color or choice_number_color or "cyan")
             if choice.obfuscated:
                 label_markup = "[dim]████ ██████ ████ ████████[/dim]"
                 if self._debug["enabled"]:
                     label_markup += r"  [dim]\[redacted][/dim]"
             else:
                 label_markup = escape(choice.label)
-            self.console.print(f"  [bold {num_color}]{i}.[/bold {num_color}] {label_markup}")
+            # The story's colour never goes into the markup. The line is built the way
+            # console.print builds a string (markup, then the repr highlighter under it),
+            # and only the number gets the colour, as a Style.
+            marked = Text.from_markup(f"  {i}. {label_markup}")
+            line = ReprHighlighter()(marked.plain)
+            line.copy_styles(marked)
+            if num_style is not None:
+                line.stylize(num_style, 2, 2 + len(f"{i}."))
+            self.console.print(line)
             if stagger:
                 time.sleep(stagger)
         for overlay in (after_overlays or []):
